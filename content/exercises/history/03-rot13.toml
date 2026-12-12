@@ -1,0 +1,70 @@
+level = 2
+
+starter = '''
+def rot13(text):
+    """Move every ASCII letter 13 places along the alphabet."""
+    ...
+'''
+
+solution = '''
+import string
+
+LOWER, UPPER = string.ascii_lowercase, string.ascii_uppercase
+TABLE = str.maketrans(LOWER + UPPER, LOWER[13:] + LOWER[:13] + UPPER[13:] + UPPER[:13])
+
+
+def rot13(text):
+    """Move every ASCII letter 13 places along the alphabet."""
+    return text.translate(TABLE)
+'''
+
+tests = '''
+import codecs
+
+def test_a_line_of_the_zen():
+    assert rot13("Ornhgvshy vf orggre guna htyl.") == "Beautiful is better than ugly."
+
+def test_keeps_case_and_other_characters():
+    assert rot13("Hello, World! 2026") == "Uryyb, Jbeyq! 2026"
+
+def test_non_ascii_letters_are_left_alone():
+    assert rot13("Ñandú, café") == "Ñnaqú, pnsé"
+
+def test_applying_it_twice_gives_the_original():
+    text = "Namespaces are one honking great idea -- let's do more of those!"
+    assert rot13(rot13(text)) == text
+
+def test_agrees_with_codecs():
+    text = "The Zen of Python, by Tim Peters"
+    assert rot13(text) == codecs.encode(text, "rot13")
+'''
+
+[title]
+en = "ROT13, the cipher of this"
+es = "ROT13, el cifrado de this"
+
+[statement]
+en = '''
+<p>Write <code>rot13(text)</code>, which replaces every ASCII letter by the one 13 places further along the alphabet, wrapping round from <code>z</code> to <code>a</code>: <code>a</code> becomes <code>n</code>, <code>n</code> becomes <code>a</code>, and <code>H</code> becomes <code>U</code>.</p>
+<ul>
+<li>Upper case stays upper case and lower case stays lower case.</li>
+<li>Everything else (digits, spaces, punctuation and letters outside ASCII such as <code>ñ</code> or <code>é</code>) is left as it is.</li>
+<li>Do it without the <code>codecs</code> module, which already knows how.</li>
+</ul>
+'''
+es = '''
+<p>Escribe <code>rot13(text)</code>, que sustituye cada letra ASCII por la que está 13 posiciones más adelante en el alfabeto, volviendo a empezar tras la <code>z</code>: la <code>a</code> pasa a ser <code>n</code>, la <code>n</code> pasa a ser <code>a</code> y la <code>H</code> pasa a ser <code>U</code>.</p>
+<ul>
+<li>Las mayúsculas siguen en mayúsculas y las minúsculas en minúsculas.</li>
+<li>Todo lo demás (dígitos, espacios, puntuación y letras fuera de ASCII como <code>ñ</code> o <code>é</code>) se queda como está.</li>
+<li>Hazlo sin el módulo <code>codecs</code>, que ya sabe hacerlo.</li>
+</ul>
+'''
+
+[hints]
+en = ["<code>str.maketrans(src, dst)</code> builds a translation table from two strings of the same length, and <code>text.translate(table)</code> applies it in a single pass.", "<code>string.ascii_lowercase[13:] + string.ascii_lowercase[:13]</code> is the alphabet rotated by 13."]
+es = ["<code>str.maketrans(src, dst)</code> construye una tabla de traducción a partir de dos cadenas de la misma longitud, y <code>text.translate(table)</code> la aplica en una sola pasada.", "<code>string.ascii_lowercase[13:] + string.ascii_lowercase[:13]</code> es el alfabeto rotado 13 posiciones."]
+
+[explanation]
+en = '''<p>Because the alphabet has 26 letters and 13 is half of it, ROT13 is its own inverse: the same function encrypts and decrypts. That is why it was used on Usenet to hide spoilers and punchlines, not to protect anything. <code>str.translate</code> is the idiomatic tool for character-by-character substitutions: the table is built once, and the loop over the characters runs in C. The module <code>this</code> does it by hand: it builds a dictionary <code>d</code> with the 52 substitutions and prints <code>"".join([d.get(c, c) for c in s])</code>, which you can read with <code>import inspect, this; print(inspect.getsource(this))</code>.</p>'''
+es = '''<p>Como el alfabeto tiene 26 letras y 13 es la mitad, ROT13 es su propio inverso: la misma función cifra y descifra. Por eso se usaba en Usenet para ocultar spoilers y finales de chistes, no para proteger nada. <code>str.translate</code> es la herramienta idiomática para sustituciones carácter a carácter: la tabla se construye una vez y el bucle sobre los caracteres corre en C. El módulo <code>this</code> lo hace a mano: construye un diccionario <code>d</code> con las 52 sustituciones e imprime <code>"".join([d.get(c, c) for c in s])</code>, como puedes leer con <code>import inspect, this; print(inspect.getsource(this))</code>.</p>'''

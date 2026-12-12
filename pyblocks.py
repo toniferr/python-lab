@@ -10,6 +10,7 @@ it runs on the same minor version as the Pyodide runtime the site ships (see PYT
 """
 from __future__ import annotations
 
+import __future__
 import builtins
 import contextlib
 import dis
@@ -129,12 +130,22 @@ def _format_exc(exc: BaseException) -> str:
     return "".join(te.format())
 
 
+# Compiler flags of every `from __future__ import ...` feature.
+_FUTURE_FLAGS = 0
+for _name in __future__.all_feature_names:
+    _FUTURE_FLAGS |= getattr(__future__, _name).compiler_flag
+
+
 class Session:
     """One interactive interpreter shared by every `>>>` block of a page, like reading with a REPL open."""
 
     def __init__(self) -> None:
         self.ns: dict = {"__name__": "__main__", "__builtins__": builtins}
         self.count = 0
+        self.flags = 0  # __future__ imports seen so far, kept for the next statements
+        # Modules whose import prints something run again in each session, as in a freshly started interpreter.
+        for name in ("this", "__hello__"):
+            sys.modules.pop(name, None)
 
 
 def session(lines: list[str], warn, state: Session | None = None) -> list[tuple[str, str]]:
@@ -165,7 +176,9 @@ def session(lines: list[str], warn, state: Session | None = None) -> list[tuple[
         with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
             sys.displayhook = sys.__displayhook__
             try:
-                exec(compile(src, filename, "single"), ns)
+                code = compile(src, filename, "single", flags=state.flags, dont_inherit=True)
+                state.flags |= code.co_flags & _FUTURE_FLAGS
+                exec(code, ns)
             except SyntaxError as exc:
                 buf.write("".join(traceback.format_exception_only(type(exc), exc)))
             except BaseException as exc:

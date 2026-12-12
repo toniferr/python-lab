@@ -165,7 +165,8 @@ def load_site() -> dict:
         chapters[lang] = []
         n = 0
         for part in site["parts"]:
-            for cid in part["chapters"]:
+            tag = part.get("tag")
+            for k, cid in enumerate(part["chapters"], 1):
                 path = CONTENT / lang / "chapters" / f"{cid}.html"
                 if not path.exists():
                     warn(f"missing chapter {lang}/{cid}")
@@ -174,9 +175,14 @@ def load_site() -> dict:
                 for field in ("slug", "title", "headline", "dek", "goals"):
                     if field not in meta:
                         warn(f"{lang}/chapters/{cid}.html: meta lacks '{field}'")
-                meta.update(id=cid, number=n, body=body, lang=lang, part=part["id"], exercises=exercises[cid])
+                if tag:  # unnumbered part: P, or P1, P2... if it holds several chapters
+                    label = tag if len(part["chapters"]) == 1 else f"{tag}{k}"
+                    meta.update(number=label, badge=label)
+                else:
+                    meta.update(number=str(n), badge=f"{n:02d}")
+                    n += 1
+                meta.update(id=cid, body=body, lang=lang, part=part["id"], tagged=bool(tag), exercises=exercises[cid])
                 chapters[lang].append(meta)
-                n += 1
     site.update(ui=ui, chapter_list=chapters, exercises=exercises)
     lab = CONTENT / "lab.toml"
     with lab.open("rb") as f:
@@ -264,7 +270,7 @@ def lab_link(site: dict, lang: str, here: str, code: str) -> str:
     return f'{rel_url(here, page_path(site, lang, "lab"))}#code={packed}'
 
 
-def render_blocks(text: str, site: dict, lang: str, here: str, where: str, chapter_no: int | None,
+def render_blocks(text: str, site: dict, lang: str, here: str, where: str, chapter_no: str | None,
                   listings: Counter, repl: pyblocks.Session | None = None) -> str:
     """Raw code in <pre class="py|pycon|dis|text" …> becomes highlighted, captioned, runnable listings.
 
@@ -357,7 +363,7 @@ def label_asides(text: str, ui: dict) -> str:
     return re.sub(r'<aside class="(hood|pitfall|note|history)">', repl, text)
 
 
-def add_heading_ids(text: str, number: int | None) -> tuple[str, list[tuple[str, str, str]]]:
+def add_heading_ids(text: str, number: str | None) -> tuple[str, list[tuple[str, str, str]]]:
     toc: list[tuple[str, str, str]] = []
     seen: set[str] = set()
     k = 0
@@ -381,7 +387,7 @@ def add_heading_ids(text: str, number: int | None) -> tuple[str, list[tuple[str,
     return re.sub(r"<h2([^>]*)>(.*?)</h2>", repl, text, flags=re.S), toc
 
 
-def transform(text: str, site: dict, lang: str, here: str, where: str, chapter_no: int | None = None,
+def transform(text: str, site: dict, lang: str, here: str, where: str, chapter_no: str | None = None,
               listings: Counter | None = None, repl: pyblocks.Session | None = None) -> str:
     text = render_blocks(text, site, lang, here, where, chapter_no, listings or Counter(), repl)
     text = inline_code(text)
@@ -448,7 +454,7 @@ def render_header(site: dict, lang: str, here: str, current: str) -> str:
                 continue
             url = rel_url(here, page_path(site, lang, "chapter", c))
             cur = ' aria-current="page"' if current == c["id"] else ""
-            items.append(f'<li><a href="{url}"{cur}><span class="num">{c["number"]:02d}</span>{esc(c["title"])}</a></li>')
+            items.append(f'<li><a href="{url}"{cur}><span class="num">{c["badge"]}</span>{esc(c["title"])}</a></li>')
         groups.append(f'<li class="menu-part"><span class="menu-part-title">{esc(ui["parts"][part["id"]]["title"])}</span>'
                       f'<ol>{"".join(items)}</ol></li>')
     langs = []
@@ -505,7 +511,7 @@ def render_chapter_cards(site: dict, lang: str, here: str) -> str:
             n_ex = len(c["exercises"])
             ids = " ".join(ex["id"] for ex in c["exercises"])
             cards.append(f"""<li><a class="ch-card" href="{url}" data-chapter="{c["id"]}">
-  <span class="ch-card-num">{c["number"]:02d}</span>
+  <span class="ch-card-num">{c["badge"]}</span>
   <span class="ch-card-body">
     <span class="ch-card-title">{esc(c["title"])}</span>
     <span class="ch-card-headline">{esc(c["headline"])}</span>
@@ -573,7 +579,7 @@ def render_chapter(site: dict, lang: str, ch: dict, here: str) -> str:
             return f'<span class="pn-card {cls} empty"></span>'
         url = rel_url(here, page_path(site, lang, "chapter", other))
         return (f'<a class="pn-card {cls}" href="{url}"><span class="pn-label">{esc(label)}</span>'
-                f'<span class="pn-title">{other["number"]:02d} · {esc(other["title"])}</span>'
+                f'<span class="pn-title">{other["badge"]} · {esc(other["title"])}</span>'
                 f'<span class="pn-dek">{esc(other["headline"])}</span></a>')
 
     prev_ = chs[i - 1] if i > 0 else None
@@ -581,9 +587,10 @@ def render_chapter(site: dict, lang: str, ch: dict, here: str) -> str:
     toc_html = "".join(f'<li><a href="#{hid}"><span class="secnum">{num}</span>{label}</a></li>' for hid, num, label in toc)
     goals = "".join(f"<li>{transform(g, site, lang, here, where)}</li>" for g in ch["goals"])
     part = ui["parts"][ch["part"]]
+    kicker = esc(part["title"]) if ch["tagged"] else f'{esc(part["title"])} · {esc(ui["chapter"]["label"])} {ch["number"]}'
     return f"""<article class="chapter">
 <header class="chapter-head">
-  <p class="kicker">{esc(part["title"])} · {esc(ui["chapter"]["label"])} {ch["number"]}</p>
+  <p class="kicker">{kicker}</p>
   <h1><span class="ch-title">{esc(ch["title"])}</span>{esc(ch["headline"])}</h1>
   <p class="dek">{transform(ch["dek"], site, lang, here, where)}</p>
   <div class="goals"><p class="goals-title">{esc(ui["chapter"]["goals"])}</p><ul>{goals}</ul></div>
@@ -623,7 +630,7 @@ def render_exercises_index(site: dict, lang: str, here: str) -> str:
 </li>""")
         url = rel_url(here, page_path(site, lang, "chapter", c))
         sections.append(f"""<section class="ex-group">
-  <h2 id="{c["id"]}"><a href="{url}"><span class="secnum">{c["number"]:02d}</span>{esc(c["title"])}</a></h2>
+  <h2 id="{c["id"]}"><a href="{url}"><span class="secnum">{c["badge"]}</span>{esc(c["title"])}</a></h2>
   <ol class="ex-list">{"".join(rows)}</ol>
 </section>""")
     return f"""<article class="page exercises-page">

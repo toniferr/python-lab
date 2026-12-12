@@ -276,6 +276,8 @@ h2:hover .anchor { opacity: 1; }
 .prose th, .prose td { border-bottom: 1px solid var(--rule-2); padding: 0.4rem 0.6rem; text-align: left; vertical-align: top; }
 .prose th { font-variant: small-caps; text-transform: lowercase; letter-spacing: 0.04em; color: var(--muted); border-bottom-color: var(--rule); font-weight: 600; }
 .table-scroll { overflow-x: auto; }
+.prose table.versions td:nth-child(-n+2) { white-space: nowrap; }
+.prose table caption { caption-side: top; text-align: left; font-size: 0.9rem; color: var(--ink-2); padding-bottom: 0.3rem; }
 
 .prose dl.terms dt { font-weight: 600; margin-top: 0.7rem; }
 .prose dl.terms dd { margin: 0.1rem 0 0 1.2rem; }

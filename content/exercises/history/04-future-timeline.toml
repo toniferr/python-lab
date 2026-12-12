@@ -1,0 +1,88 @@
+level = 3
+
+starter = '''
+import __future__
+
+
+def timeline():
+    """[(name, optional, mandatory)] for every __future__ feature."""
+    ...
+'''
+
+solution = '''
+import __future__
+
+
+def short(release):
+    """(2, 2, 0, 'alpha', 2) -> '2.2'; None stays None."""
+    return None if release is None else f"{release[0]}.{release[1]}"
+
+
+def timeline():
+    """[(name, optional, mandatory)] for every __future__ feature."""
+    features = [(name, getattr(__future__, name)) for name in __future__.all_feature_names]
+    features.sort(key=lambda item: item[1].optional)
+    return [(name, short(f.optional), short(f.mandatory)) for name, f in features]
+'''
+
+tests = '''
+import __future__
+
+def test_one_entry_per_feature():
+    names = [name for name, _, _ in timeline()]
+    assert sorted(names) == sorted(__future__.all_feature_names)
+
+def test_known_dates():
+    rows = {name: (opt, man) for name, opt, man in timeline()}
+    assert rows["division"] == ("2.2", "3.0")
+    assert rows["with_statement"] == ("2.5", "2.6")
+    assert rows["barry_as_FLUFL"] == ("3.1", "4.0")
+
+def test_never_mandatory_is_none():
+    rows = {name: (opt, man) for name, opt, man in timeline()}
+    assert rows["annotations"] == ("3.7", None)
+
+def test_sorted_by_full_optional_release():
+    rows = timeline()
+    assert rows[0][0] == "nested_scopes" and rows[-1][0] == "annotations"
+    # generators (2.2 alpha 1) comes before division (2.2 alpha 2): compare the whole tuple
+    names = [name for name, _, _ in rows]
+    assert names.index("generators") < names.index("division")
+
+def test_strings_not_tuples():
+    for name, opt, man in timeline():
+        assert isinstance(opt, str) and opt.count(".") == 1
+        assert man is None or (isinstance(man, str) and man.count(".") == 1)
+'''
+
+[title]
+en = "A timeline from __future__"
+es = "Una cronología desde __future__"
+
+[statement]
+en = '''
+<p>Write <code>timeline()</code>, which reads the module <code>__future__</code> and returns a list with one tuple <code>(name, optional, mandatory)</code> per feature:</p>
+<ul>
+<li><code>name</code> is the name of the feature, as it appears in <code>__future__.all_feature_names</code>;</li>
+<li><code>optional</code> and <code>mandatory</code> are the versions as short strings, <code>"2.2"</code> or <code>"3.0"</code>, built from the <code>optional</code> and <code>mandatory</code> attributes of the feature; <code>mandatory</code> is <code>None</code> if the feature has no mandatory version;</li>
+<li>the list is ordered by the <em>full</em> optional release (the five-field tuple), from the oldest feature to the newest.</li>
+</ul>
+<p>For example, the entry for division is <code>("division", "2.2", "3.0")</code>.</p>
+'''
+es = '''
+<p>Escribe <code>timeline()</code>, que lee el módulo <code>__future__</code> y devuelve una lista con una tupla <code>(name, optional, mandatory)</code> por característica:</p>
+<ul>
+<li><code>name</code> es el nombre de la característica, tal como aparece en <code>__future__.all_feature_names</code>;</li>
+<li><code>optional</code> y <code>mandatory</code> son las versiones como cadenas cortas, <code>"2.2"</code> o <code>"3.0"</code>, construidas a partir de los atributos <code>optional</code> y <code>mandatory</code> de la característica; <code>mandatory</code> vale <code>None</code> si la característica no tiene versión obligatoria;</li>
+<li>la lista está ordenada por la versión opcional <em>completa</em> (la tupla de cinco campos), de la característica más antigua a la más nueva.</li>
+</ul>
+<p>Por ejemplo, la entrada de la división es <code>("division", "2.2", "3.0")</code>.</p>
+'''
+
+[hints]
+en = ["<code>getattr(__future__, name)</code> gives the <code>_Feature</code> object; its <code>optional</code> and <code>mandatory</code> attributes are tuples such as <code>(2, 2, 0, 'alpha', 2)</code>, or <code>None</code>.", "Sort by the whole tuple, not by the short string: <code>generators</code> and <code>division</code> both became optional in 2.2, and only the last fields tell them apart."]
+es = ["<code>getattr(__future__, name)</code> da el objeto <code>_Feature</code>; sus atributos <code>optional</code> y <code>mandatory</code> son tuplas como <code>(2, 2, 0, 'alpha', 2)</code>, o <code>None</code>.", "Ordena por la tupla completa, no por la cadena corta: <code>generators</code> y <code>division</code> pasaron a ser opcionales en 2.2, y solo los últimos campos las distinguen."]
+
+[explanation]
+en = '''<p>Tuples compare element by element, which is exactly the order of versions, as long as you compare numbers and not strings: as text, <code>"3.10"</code> sorts before <code>"3.9"</code>. That is why the short strings are produced at the end, after sorting. The result is the history of the incompatible changes in the language, and you saw that <code>barry_as_FLUFL</code> has an imaginary mandatory version, 4.0, while <code>annotations</code> has none: the change it prepared was replaced by another one before it became the default.</p>'''
+es = '''<p>Las tuplas se comparan elemento a elemento, que es exactamente el orden de las versiones, siempre que compares números y no cadenas: como texto, <code>"3.10"</code> queda antes que <code>"3.9"</code>. Por eso las cadenas cortas se generan al final, después de ordenar. El resultado es la historia de los cambios incompatibles del lenguaje, y ya viste que <code>barry_as_FLUFL</code> tiene una versión obligatoria imaginaria, la 4.0, mientras que <code>annotations</code> no tiene ninguna: el cambio que preparaba fue sustituido por otro antes de convertirse en el comportamiento por defecto.</p>'''

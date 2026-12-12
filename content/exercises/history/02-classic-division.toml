@@ -1,0 +1,70 @@
+level = 2
+
+starter = '''
+def classic_div(a, b):
+    """What a / b gave in Python 2."""
+    ...
+'''
+
+solution = '''
+def classic_div(a, b):
+    """What a / b gave in Python 2."""
+    if isinstance(a, int) and isinstance(b, int):
+        return a // b
+    return a / b
+'''
+
+tests = '''
+def test_integers_floor():
+    assert classic_div(7, 2) == 3
+    assert type(classic_div(7, 2)) is int
+    assert classic_div(6, 3) == 2 and type(classic_div(6, 3)) is int
+
+def test_negative_integers_round_down_not_towards_zero():
+    assert classic_div(-7, 2) == -4
+    assert classic_div(7, -2) == -4
+
+def test_any_float_gives_true_division():
+    assert classic_div(7.0, 2) == 3.5
+    assert classic_div(7, 2.0) == 3.5
+    assert classic_div(-7, 2.0) == -3.5
+
+def test_division_by_zero_still_raises():
+    for a, b in [(1, 0), (1.0, 0), (1, 0.0)]:
+        try:
+            classic_div(a, b)
+        except ZeroDivisionError:
+            pass
+        else:
+            assert False, f"classic_div({a!r}, {b!r}) did not raise"
+'''
+
+[title]
+en = "Division as in Python 2"
+es = "La división de Python 2"
+
+[statement]
+en = '''
+<p>In Python 2, the result of <code>/</code> depended on the types of the operands. Write <code>classic_div(a, b)</code> to reproduce it for <code>int</code> and <code>float</code>:</p>
+<ul>
+<li>if both operands are integers, the result is the integer <em>floor</em> of the quotient: <code>7 / 2</code> was <code>3</code>, and <code>-7 / 2</code> was <code>-4</code>;</li>
+<li>if either of them is a <code>float</code>, it is the true division you know: <code>7.0 / 2</code> was <code>3.5</code>;</li>
+<li>dividing by zero raises <code>ZeroDivisionError</code>, as always.</li>
+</ul>
+'''
+es = '''
+<p>En Python 2, el resultado de <code>/</code> dependía de los tipos de los operandos. Escribe <code>classic_div(a, b)</code> para reproducirlo con <code>int</code> y <code>float</code>:</p>
+<ul>
+<li>si los dos operandos son enteros, el resultado es el <em>suelo</em> entero del cociente: <code>7 / 2</code> daba <code>3</code>, y <code>-7 / 2</code> daba <code>-4</code>;</li>
+<li>si alguno es <code>float</code>, es la división real que ya conoces: <code>7.0 / 2</code> daba <code>3.5</code>;</li>
+<li>dividir entre cero lanza <code>ZeroDivisionError</code>, como siempre.</li>
+</ul>
+'''
+
+[hints]
+en = ["Python 3 still has the integer division of Python 2: it is the <code>//</code> operator, which rounds towards minus infinity.", "Check the types with <code>isinstance(x, int)</code>."]
+es = ["Python 3 conserva la división entera de Python 2: es el operador <code>//</code>, que redondea hacia menos infinito.", "Comprueba los tipos con <code>isinstance(x, int)</code>."]
+
+[explanation]
+en = '''<p>This was one of the reasons for Python 3. The value of <code>a / b</code> depended on the types and not only on the values, so a function such as <code>def mean(xs): return sum(xs) / len(xs)</code> gave a different answer for <code>[1, 2]</code> and for <code>[1.0, 2.0]</code>. <abbr>PEP</abbr> 238 (2001) separated the two operations: <code>//</code> for floor division, available since Python 2.2, and <code>/</code> always true division, first through <code>from __future__ import division</code> and by default since 3.0. It rounds down, and not towards zero as in C, so that <code>a == (a // b) * b + a % b</code> holds with a remainder that has the sign of <code>b</code>.</p>'''
+es = '''<p>Este fue uno de los motivos de Python 3. El valor de <code>a / b</code> dependía de los tipos y no solo de los valores, así que una función como <code>def mean(xs): return sum(xs) / len(xs)</code> daba un resultado distinto para <code>[1, 2]</code> y para <code>[1.0, 2.0]</code>. El <abbr>PEP</abbr> 238 (2001) separó las dos operaciones: <code>//</code> para la división entera, disponible desde Python 2.2, y <code>/</code> siempre división real, primero mediante <code>from __future__ import division</code> y por defecto desde 3.0. Redondea hacia abajo, y no hacia cero como en C, para que se cumpla <code>a == (a // b) * b + a % b</code> con un resto que tiene el signo de <code>b</code>.</p>'''

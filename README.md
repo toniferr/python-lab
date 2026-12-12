@@ -10,6 +10,7 @@ and the exercises check themselves.
 
 | # | Chapter | Under the hood |
 | --- | --- | --- |
+| P | A short history of Python (prologue) | `sys.version_info`, `sys.hexversion`, `__future__` as a compiler directive, easter eggs |
 | 00 | How Python runs your code | tokenizer, PEG parser, AST, symbol table, bytecode, evaluation loop, adaptive specialisation, `.pyc` |
 | 01 | Objects, names and references | `PyObject` header, reference counting, immortal objects, cycle collector |
 | 02 | Numbers and text | 30-bit digits of `int`, IEEE 754 doubles, PEP 393 string layouts, UTF-8 |
@@ -18,7 +19,7 @@ and the exercises check themselves.
 | 05 | Iterators and generators | `GET_ITER`/`FOR_ITER`, `RETURN_GENERATOR`/`YIELD_VALUE`, PEP 479 |
 | 06 | Errors and context managers | zero-cost exception table, `LOAD_SPECIAL`, `WITH_EXCEPT_START` |
 
-Each chapter ends with three or four self-checking exercises (27 in total), with hints and a commented solution.
+Each chapter ends with three or four self-checking exercises (31 in total), with hints and a commented solution.
 
 The **Lab** is an editor connected to that CPython, with one tab per stage of the compiler: output, tokens,
 AST, symbol table, bytecode and the instructions the adaptive interpreter specialises while the program runs.

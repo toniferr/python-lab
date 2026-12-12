@@ -14,6 +14,11 @@
     "lang": "Idioma"
   },
   "parts": {
+    "prologue": {
+      "kicker": "Antes de empezar",
+      "title": "Prólogo",
+      "dek": "De dónde viene Python: quién lo creó y por qué, cómo se gobierna y qué ha traído cada versión."
+    },
     "part-1": {
       "kicker": "Parte I",
       "title": "El lenguaje, por dentro",

@@ -1,0 +1,160 @@
+<!--meta {
+  "slug": "breve-historia-de-python",
+  "title": "Breve historia de Python",
+  "headline": "De un pasatiempo navideño a un lenguaje que está en todas partes",
+  "dek": "Python empezó como un proyecto para entretenerse una semana de diciembre de 1989. Quién lo escribió y por qué, cómo se gobierna un lenguaje sin una empresa detrás, el largo salto de Python 2 a Python 3 y qué ha añadido cada versión, con las huellas que esa historia ha dejado dentro del intérprete.",
+  "goals": [
+    "De dónde viene Python: ABC, el CWI de Ámsterdam, una semana de Navidad y un grupo de humoristas.",
+    "Cómo se gobierna el lenguaje: del <abbr>BDFL</abbr> al Steering Council, y el proceso de los <abbr>PEP</abbr>.",
+    "Por qué Python 3 rompió la compatibilidad, y por qué la transición duró doce años.",
+    "Qué trajo cada versión, de la 0.9.0 a la 3.15, y cómo leer esa historia desde dentro del intérprete: <code>sys.version_info</code>, <code>__future__</code> y sus huevos de Pascua."
+  ]
+} -->
+
+<p>Muchos de los lenguajes que usas los diseñó una empresa o un comité. Python empezó como el pasatiempo de una persona, y durante casi treinta años esa persona tuvo la última palabra sobre cada cambio. Conocer esa historia explica muchas cosas que de otro modo parecerían arbitrarias: por qué importa la sangría, por qué hay dos puntos después de un <code>if</code>, por qué la documentación está llena de <em>spam</em> y <em>eggs</em>, y por qué algunas novedades entraron por un módulo llamado <code>__future__</code>.</p>
+
+<h2 id="navidad">Un pasatiempo para Navidad</h2>
+
+<p>En los años ochenta Guido van Rossum trabajaba en el <abbr title="Centrum Wiskunde &amp; Informatica">CWI</abbr>, el instituto nacional neerlandés de investigación en matemáticas e informática, en Ámsterdam. Durante varios años formó parte del equipo que implementó <strong>ABC</strong>, un lenguaje pensado para personas que no eran programadoras profesionales. Tenía tipos de alto nivel, un modo interactivo y bloques marcados con sangría. ABC tenía buenas ideas pero nunca llegó a cuajar. Era un sistema cerrado, difícil de ampliar, y vivía aislado del sistema operativo.</p>
+
+<p>Guido pasó después al proyecto Amoeba, un sistema operativo distribuido, donde necesitaba algo intermedio entre C y la shell para escribir herramientas de administración. Lo que pasó entonces lo contó en el prólogo de uno de los primeros libros sobre Python:</p>
+
+<blockquote><p>«Hace más de seis años, en diciembre de 1989, buscaba un proyecto de programación como “pasatiempo” que me tuviera ocupado durante la semana de Navidad. […] Decidí escribir un intérprete para el nuevo lenguaje de scripting en el que había estado pensando últimamente: un descendiente de ABC que gustara a los hackers de Unix y C. Elegí Python como nombre provisional del proyecto, porque estaba de un humor algo irreverente (y era un gran fan de <em>Monty Python’s Flying Circus</em>).»</p><p>Guido van Rossum, prólogo de <cite>Programming Python</cite> (Mark Lutz, 1996). Traducción propia.</p></blockquote>
+
+<p>Así que el nombre viene del grupo de humor británico, no de la serpiente. Las serpientes llegaron después, con los logotipos y las portadas de los libros. El humor se quedó: la documentación usa <code>spam</code>, <code>eggs</code> y <code>ham</code> donde otros lenguajes usan <code>foo</code> y <code>bar</code>, por un sketch de los Monty Python, y durante años al índice de paquetes PyPI se le llamó la <em>Cheese Shop</em>, por otro.</p>
+
+<p>De ABC, Python heredó la sangría como sintaxis, el intérprete interactivo y los dos puntos que abren cada bloque. Las preguntas frecuentes oficiales explican que los dos puntos están ahí sobre todo por legibilidad, uno de los resultados de las pruebas con usuarios que se hicieron para ABC. De Modula-3 tomó los sistemas de módulos y de excepciones y el <code>self</code> explícito de los métodos. Y de C y Unix tomó el sentido práctico: desde el principio Python podía llamar al sistema operativo y ampliarse en C.</p>
+
+<h2 id="primera-version">La 0.9.0, en Usenet</h2>
+
+<p>En febrero de 1991 Guido publicó la versión 0.9.0 en <code>alt.sources</code>, un grupo de Usenet para compartir código fuente. Esa primera versión pública ya tenía clases con herencia, excepciones, funciones, módulos y los tipos básicos <code>list</code>, <code>dict</code> y <code>str</code>. En 1994 llegaron el grupo de noticias <code>comp.lang.python</code> y la versión 1.0, que trajo <code>lambda</code>, <code>map</code>, <code>filter</code> y <code>reduce</code>. Guido recordaba años después que fueron el regalo de un programador de Lisp que las echaba de menos y envió parches que funcionaban. A él <code>reduce</code> nunca le gustó mucho, y en Python 3 pasó al módulo <code>functools</code>.</p>
+
+<p>En 1995 Guido se mudó a Estados Unidos, al <abbr title="Corporation for National Research Initiatives">CNRI</abbr> de Virginia. En 2000 el equipo principal, PythonLabs, pasó a la start-up BeOpen y después a Digital Creations (luego Zope Corporation). Para que el lenguaje no dependiera de quién empleara a su creador, en marzo de 2001 se fundó la <strong>Python Software Foundation</strong> (<abbr>PSF</abbr>), una organización sin ánimo de lucro. Desde Python 2.1 es la dueña del código y de la marca. El propio Guido trabajó después en Google (2005–2012) y en Dropbox (2013–2019), se jubiló y en 2020 volvió de la jubilación para unirse a Microsoft.</p>
+
+<h2 id="gobierno">Del BDFL al Steering Council</h2>
+
+<p>A mediados de los noventa la comunidad le dio a Guido un título en broma: <strong><abbr>BDFL</abbr></strong>, <em>Benevolent Dictator For Life</em>, dictador benévolo vitalicio. La broma describía cómo funcionaban de verdad las cosas. Cualquiera podía proponer y discutir, pero decidía Guido. Desde 2000 las propuestas se escriben como <strong><abbr>PEP</abbr></strong> (<em>Python Enhancement Proposals</em>): documentos numerados que explican un cambio, sus motivos y las alternativas que se consideraron. El PEP 1 describe el propio proceso, el PEP 8 es la guía de estilo y el PEP 20 es el Zen de Python. Cuando este manual menciona un <abbr>PEP</abbr>, puedes leer el razonamiento original en <code>peps.python.org</code>.</p>
+
+<p>El sistema duró hasta julio de 2018. El <abbr>PEP</abbr> 572, la expresión de asignación <code>:=</code> (el <em>operador morsa</em>), provocó uno de los debates más duros que recuerda la comunidad. Guido lo aceptó y, pocos días después, anunció que se tomaba «unas vacaciones permanentes como BDFL». No nombró sucesor. Los desarrolladores del núcleo tuvieron que decidir cómo gobernarse, y tras varias propuestas enfrentadas eligieron el <abbr>PEP</abbr> 13: un <strong>Steering Council</strong> (consejo de dirección) de cinco personas, elegido por los desarrolladores del núcleo después de cada versión. El primer consejo, en 2019, lo formaron Barry Warsaw, Brett Cannon, Carol Willing, Nick Coghlan y el propio Guido. Desde entonces, cada <abbr>PEP</abbr> lo acepta o lo rechaza el consejo o alguien en quien delega.</p>
+
+<h2 id="python-3">Python 3000</h2>
+
+<p>A mediados de los 2000 Python había acumulado errores de diseño que no se podían corregir sin romper código. El texto y los bytes se mezclaban en el mismo tipo <code>str</code>. <code>print</code> era una sentencia, no una función. <code>7 / 2</code> daba <code>3</code>. Había dos clases de clases, las clásicas y las de nuevo estilo. Y había dos formas de decir «distinto», <code>!=</code> y <code>&lt;&gt;</code>. El proyecto del que se bromeaba desde hacía años como <em>Python 3000</em> se hizo realidad en 2006 (<abbr>PEP</abbr> 3000): una versión que sería incompatible <em>a propósito</em>, para arreglar todo eso de una vez.</p>
+
+<p>Python 3.0 salió en diciembre de 2008. El lenguaje era mejor, pero la migración fue mucho más lenta de lo que nadie esperaba. Un programa no podía pasar a Python 3 hasta que lo hubieran hecho todas sus bibliotecas, y las bibliotecas tenían que funcionar con las dos versiones a la vez. Se escribieron herramientas para ello (<code>2to3</code>, la biblioteca <code>six</code>), e imports como <code>from __future__ import print_function</code> llevaban el comportamiento de Python 3 a Python 2. Python 2.7, publicado en 2010, fue la última versión 2.x. Su fin de soporte estaba previsto para 2015 y se aplazó al <strong>1 de enero de 2020</strong>, y su última versión, la 2.7.18, salió en abril de 2020. La transición había durado doce años, y los desarrolladores del núcleo han dicho muchas veces que no repetirán una ruptura así.</p>
+
+<aside class="note"><p>Las dos series convivieron: la 2.6 (2008) y la 2.7 (2010) salieron después de la 3.0, y tomaron novedades de ella para facilitar la migración. Por eso las tablas de abajo muestran por separado la serie 2.x y Python 3.</p></aside>
+
+<h2 id="velocidad">La búsqueda de velocidad</h2>
+
+<p>Durante años CPython fue el intérprete de referencia, elegido por su sencillez más que por su velocidad. Eso cambió en 2020 con el proyecto <em>Faster CPython</em>, dirigido por Mark Shannon, que financió Microsoft y al que se unió Guido. Su primer gran resultado fue Python 3.11: entre un 10% y un 60% más rápido que la 3.10, y 1,25 veces más rápido de media. Dos de las técnicas que lo hicieron posible aparecen en este manual. Una es el <strong>intérprete especializador adaptativo</strong> (<abbr>PEP</abbr> 659), que reescribe las instrucciones de bytecode a medida que aprende los tipos que encuentra (<a href="@ch:execution">capítulo 0</a>). La otra son las <strong>excepciones de coste cero</strong>, la tabla de excepciones del <a href="@ch:errors">capítulo 6</a>.</p>
+
+<p>Siguieron otros cambios. Python 3.12 dio a cada subintérprete su propio <abbr>GIL</abbr> (<abbr>PEP</abbr> 684). Python 3.13 añadió una compilación experimental sin <abbr>GIL</abbr> (<abbr>PEP</abbr> 703, de Sam Gross) y un compilador <abbr>JIT</abbr> experimental con la técnica <em>copy-and-patch</em> (<abbr>PEP</abbr> 744, de Brandt Bucher). En la 3.14 la compilación sin <abbr>GIL</abbr> pasó a tener soporte oficial (<abbr>PEP</abbr> 779), y en la 3.15 el <abbr>JIT</abbr> cubre muchas más instrucciones.</p>
+
+<h2 id="versiones">Versión a versión</h2>
+
+<p>Desde Python 3.9 sale una versión nueva cada octubre (<abbr>PEP</abbr> 602), con unos cinco años de soporte: los dos primeros con correcciones de errores y después solo con correcciones de seguridad. Estos son los hitos de cada versión. Cada lista es una selección; el registro completo está en las páginas <em>What's New</em> de la documentación oficial.</p>
+
+<div class="table-scroll">
+<table class="versions">
+  <caption>Las series 0.x, 1.x y 2.x.</caption>
+  <thead><tr><th>Versión</th><th>Salida</th><th>Qué trajo</th></tr></thead>
+  <tbody>
+    <tr><td>0.9.0</td><td>feb. 1991</td><td>Primera versión pública, en <code>alt.sources</code>: clases con herencia, excepciones, funciones, módulos, <code>list</code>, <code>dict</code> y <code>str</code>.</td></tr>
+    <tr><td>1.0</td><td>ene. 1994</td><td><code>lambda</code>, <code>map</code>, <code>filter</code> y <code>reduce</code>.</td></tr>
+    <tr><td>2.0</td><td>oct. 2000</td><td>Listas por comprensión, asignación aumentada (<code>+=</code>), un recolector de basura para ciclos de referencias, cadenas Unicode. El desarrollo pasa a un repositorio abierto y empieza el proceso de los <abbr>PEP</abbr>.</td></tr>
+    <tr><td>2.1</td><td>abr. 2001</td><td>Ámbitos anidados (<abbr>PEP</abbr> 227, al principio mediante <code>__future__</code>), comparaciones ricas, referencias débiles. La primera versión propiedad de la <abbr>PSF</abbr>.</td></tr>
+    <tr><td>2.2</td><td>dic. 2001</td><td>Tipos y clases unificados: clases de nuevo estilo, descriptores, <code>property</code>, <code>super</code>, <code>__slots__</code>. El protocolo de iteración (<abbr>PEP</abbr> 234), los generadores (<abbr>PEP</abbr> 255, mediante <code>__future__</code>) y el operador <code>//</code> (<abbr>PEP</abbr> 238).</td></tr>
+    <tr><td>2.3</td><td>jul. 2003</td><td><code>bool</code> (<abbr>PEP</abbr> 285), <code>enumerate</code>, el orden de resolución de métodos C3, generadores siempre activos, y Timsort en <code>list.sort</code>.</td></tr>
+    <tr><td>2.4</td><td>nov. 2004</td><td>Decoradores (<abbr>PEP</abbr> 318), expresiones generadoras (<abbr>PEP</abbr> 289), <code>set</code> y <code>frozenset</code> integrados, el módulo <code>decimal</code>.</td></tr>
+    <tr><td>2.5</td><td>sep. 2006</td><td>La sentencia <code>with</code> (<abbr>PEP</abbr> 343), expresiones condicionales <code>a if c else b</code> (<abbr>PEP</abbr> 308), <code>send</code>, <code>throw</code> y <code>close</code> en los generadores (<abbr>PEP</abbr> 342), <code>try</code>/<code>except</code>/<code>finally</code> en una sola sentencia, <code>ctypes</code> y <code>sqlite3</code>.</td></tr>
+    <tr><td>2.6</td><td>oct. 2008</td><td>Un puente hacia Python 3: <code>str.format</code>, clases base abstractas (<code>abc</code>), <code>multiprocessing</code>, <code>json</code> y la opción <code>-3</code> para avisar de incompatibilidades.</td></tr>
+    <tr><td>2.7</td><td>jul. 2010</td><td>La última 2.x: literales de conjunto, diccionarios y conjuntos por comprensión, <code>OrderedDict</code>, <code>Counter</code> y <code>argparse</code>, traídos de la 3.x. Con soporte hasta el 1 de enero de 2020.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<div class="table-scroll">
+<table class="versions">
+  <caption>Python 3.</caption>
+  <thead><tr><th>Versión</th><th>Salida</th><th>Qué trajo</th></tr></thead>
+  <tbody>
+    <tr><td>3.0</td><td>dic. 2008</td><td>La ruptura deliberada: <code>print()</code> pasa a ser una función, <code>str</code> es texto Unicode y <code>bytes</code> va aparte, <code>/</code> es la división real, desaparecen las clases clásicas y <code>&lt;&gt;</code>, vistas de diccionario y un <code>range</code> perezoso, <code>nonlocal</code>, argumentos solo por nombre, anotaciones, encadenamiento de excepciones.</td></tr>
+    <tr><td>3.1</td><td>jun. 2009</td><td><code>OrderedDict</code>, <code>Counter</code>, y la biblioteca <code>io</code> reescrita en C.</td></tr>
+    <tr><td>3.2</td><td>feb. 2011</td><td><code>concurrent.futures</code>, <code>argparse</code>, <code>functools.lru_cache</code>, los directorios <code>__pycache__</code> y una nueva implementación del <abbr>GIL</abbr>.</td></tr>
+    <tr><td>3.3</td><td>sep. 2012</td><td><code>yield from</code> (<abbr>PEP</abbr> 380), una representación flexible de las cadenas (<abbr>PEP</abbr> 393), <code>venv</code>, paquetes de espacio de nombres, <code>raise … from None</code>, y los literales <code>u''</code> aceptados de nuevo.</td></tr>
+    <tr><td>3.4</td><td>mar. 2014</td><td><code>asyncio</code>, <code>enum</code>, <code>pathlib</code>, <code>statistics</code>, <code>tracemalloc</code>, y <code>pip</code> instalado por defecto.</td></tr>
+    <tr><td>3.5</td><td>sep. 2015</td><td><code>async</code> y <code>await</code> (<abbr>PEP</abbr> 492), las anotaciones de tipo y el módulo <code>typing</code> (<abbr>PEP</abbr> 484), el operador <code>@</code> para matrices (<abbr>PEP</abbr> 465), el desempaquetado generalizado (<abbr>PEP</abbr> 448).</td></tr>
+    <tr><td>3.6</td><td>dic. 2016</td><td>Las f-strings (<abbr>PEP</abbr> 498), anotaciones en variables, <code>_</code> en los literales numéricos, generadores asíncronos, el módulo <code>secrets</code>. Por dentro: un <code>dict</code> compacto que conserva el orden de inserción, y el <em>wordcode</em>, bytecode en unidades de dos bytes.</td></tr>
+    <tr><td>3.7</td><td>jun. 2018</td><td><code>dataclasses</code>, el orden de los diccionarios garantizado por el lenguaje, <code>breakpoint()</code>, <code>contextvars</code>, <code>async</code> y <code>await</code> como palabras clave.</td></tr>
+    <tr><td>3.8</td><td>oct. 2019</td><td>El operador morsa <code>:=</code> (<abbr>PEP</abbr> 572), parámetros solo posicionales (<abbr>PEP</abbr> 570), <code>f"{x=}"</code>, y <code>Protocol</code>, <code>TypedDict</code>, <code>Literal</code> y <code>Final</code> en <code>typing</code>.</td></tr>
+    <tr><td>3.9</td><td>oct. 2020</td><td>Un nuevo analizador <abbr>PEG</abbr> (<abbr>PEP</abbr> 617), <code>|</code> y <code>|=</code> en diccionarios (<abbr>PEP</abbr> 584), <code>list[int]</code> sin importar <code>typing</code> (<abbr>PEP</abbr> 585), <code>str.removeprefix</code>, <code>zoneinfo</code>. La primera versión del ciclo anual.</td></tr>
+    <tr><td>3.10</td><td>oct. 2021</td><td>La concordancia de patrones estructurales, <code>match</code> / <code>case</code> (<abbr>PEP</abbr> 634), <code>X | Y</code> en las anotaciones de tipo (<abbr>PEP</abbr> 604), gestores de contexto entre paréntesis, mensajes de error mucho más claros, <code>zip(strict=True)</code>.</td></tr>
+    <tr><td>3.11</td><td>oct. 2022</td><td>1,25 veces más rápido de media: el intérprete especializador adaptativo (<abbr>PEP</abbr> 659) y las excepciones de coste cero. Grupos de excepciones y <code>except*</code> (<abbr>PEP</abbr> 654), la posición de los errores marcada con <code>^^^</code> (<abbr>PEP</abbr> 657), <code>tomllib</code>.</td></tr>
+    <tr><td>3.12</td><td>oct. 2023</td><td>Sintaxis para parámetros de tipo, <code>def f[T](x: T)</code>, y la sentencia <code>type</code> (<abbr>PEP</abbr> 695), las f-strings en la gramática formal (<abbr>PEP</abbr> 701), un <abbr>GIL</abbr> por intérprete (<abbr>PEP</abbr> 684), <code>sys.monitoring</code> (<abbr>PEP</abbr> 669). Se elimina <code>distutils</code>.</td></tr>
+    <tr><td>3.13</td><td>oct. 2024</td><td>Un nuevo intérprete interactivo con color y edición de varias líneas, la compilación experimental sin <abbr>GIL</abbr> (<abbr>PEP</abbr> 703), el compilador <abbr>JIT</abbr> experimental (<abbr>PEP</abbr> 744), la retirada de las «pilas gastadas» de la biblioteca estándar (<abbr>PEP</abbr> 594), e iOS y Android como plataformas soportadas.</td></tr>
+    <tr><td>3.14</td><td>oct. 2025</td><td>La evaluación diferida de las anotaciones (<abbr>PEP</abbr> 649 y 749), las plantillas <code>t"…"</code> (<abbr>PEP</abbr> 750), varios intérpretes en la biblioteca estándar (<abbr>PEP</abbr> 734), soporte oficial para la compilación sin <abbr>GIL</abbr> (<abbr>PEP</abbr> 779), <code>compression.zstd</code> (<abbr>PEP</abbr> 784), <code>except A, B</code> sin paréntesis (<abbr>PEP</abbr> 758) y un aviso para <code>return</code> dentro de <code>finally</code> (<abbr>PEP</abbr> 765). Apodada, cómo no, <em>πthon</em>.</td></tr>
+    <tr><td>3.15</td><td>oct. 2026</td><td>Imports perezosos explícitos con la palabra clave <code>lazy</code> (<abbr>PEP</abbr> 810), los tipos integrados <code>frozendict</code> (<abbr>PEP</abbr> 814) y <code>sentinel</code> (<abbr>PEP</abbr> 661), UTF-8 como codificación por defecto (<abbr>PEP</abbr> 686), el desempaquetado con <code>*</code> y <code>**</code> en las comprensiones (<abbr>PEP</abbr> 798), el paquete <code>profiling</code> con el perfilador por muestreo Tachyon (<abbr>PEP</abbr> 799), y un <abbr>JIT</abbr> mucho más completo.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<aside class="note"><p>Los ejemplos de estas páginas y el Lab ejecutan Python 3.14, la versión que Pyodide compila a WebAssembly, así que las novedades de la 3.15 de la tabla no se pueden probar aquí.</p></aside>
+
+<h2 id="version-info">¿Qué Python estoy ejecutando?</h2>
+
+<p>Un programa puede preguntar al intérprete por su versión. <code>sys.version_info</code> es una tupla con nombre, así que se puede comparar con tuplas normales. Esa es la forma correcta de escribir código que depende de la versión: nunca compares cadenas como <code>sys.version</code>, porque como texto <code>"3.9" &gt; "3.10"</code>. Estos son los valores del intérprete que generó esta página:</p>
+
+<pre class="pycon" title="La versión, como tupla y como número.">
+>>> import sys
+>>> sys.version_info
+>>> sys.version_info >= (3, 10)
+>>> hex(sys.hexversion)
+</pre>
+
+<aside class="hood"><p><code>sys.hexversion</code> empaqueta la versión entera en un solo número, un byte por campo. Por ejemplo, <code>0x030E07F0</code> se lee como 3, 14 (<code>0x0E</code>), 7, y después <code>F0</code>, donde la <code>F</code> significa <em>final</em> (una alfa sería <code>A</code>, una beta <code>B</code>, una candidata <code>C</code>) y el <code>0</code> es el número de serie (<code>hex()</code> simplemente quita el cero inicial). Como los campos más significativos van primero, comparar los enteros ordena bien las versiones. La API de C expone el mismo número como <code>PY_VERSION_HEX</code>, para que las extensiones escritas en C puedan comprobar con qué versión se compilan. El primer ejercicio te pide construirlo.</p></aside>
+
+<h2 id="future">La historia escrita en <code>__future__</code></h2>
+
+<p>Cuando un cambio puede romper código existente, Python suele introducirlo en dos pasos. Primero es <em>opcional</em>: un módulo lo activa con un import al principio del fichero. Más tarde pasa a ser <em>obligatorio</em>, el comportamiento por defecto para todos. La lista de esos cambios se guarda, con sus fechas, en un módulo real de la biblioteca estándar:</p>
+
+<pre class="pycon" title="Cada característica registra cuándo pasó a ser opcional y cuándo obligatoria.">
+>>> import __future__
+>>> __future__.division
+>>> for name in __future__.all_feature_names:
+...     feature = getattr(__future__, name)
+...     print(f"{name:17}", feature.optional[:2], "->", feature.mandatory and feature.mandatory[:2])
+</pre>
+
+<p>En esa lista aparecen varios trozos de la historia de arriba: los ámbitos anidados y los generadores (2.1 y 2.2), la división que cambió en Python 3, la sentencia <code>with</code> (2.5), y <code>print_function</code> y <code>unicode_literals</code> para escribir código de Python 2 que ya se comportaba como Python 3. <code>generator_stop</code> es el cambio que convierte un <code>StopIteration</code> lanzado dentro de un generador en un <code>RuntimeError</code> (<abbr>PEP</abbr> 479), que viste en el <a href="@ch:iteration">capítulo 5</a>. Y <code>annotations</code> no tiene versión obligatoria: el plan de la 3.7 (<abbr>PEP</abbr> 563, anotaciones guardadas como cadenas) se sustituyó en la 3.14 por la evaluación diferida, así que ese import nunca será el comportamiento por defecto.</p>
+
+<aside class="hood"><p><code>from __future__ import …</code> parece un import, pero es sobre todo una instrucción para el <em>compilador</em>. Cuando el compilador lo encuentra al principio de un módulo (antes solo pueden ir docstrings, comentarios y otros imports de <code>__future__</code>), activa un indicador que cambia cómo analiza y compila <em>ese</em> fichero, y solo ese. El indicador se guarda en los <code>co_flags</code> de los objetos código que crea. El módulo <code>__future__.py</code> existe además para que la sentencia funcione como un import normal en tiempo de ejecución, y para que se pueda leer la historia de arriba. Cada característica guarda incluso su indicador en <code>compiler_flag</code>, el mismo valor que acepta <code>compile()</code> en su argumento <code>flags</code>.</p></aside>
+
+<h2 id="zen">El Zen de Python</h2>
+
+<p>En 1999 Tim Peters, desarrollador del núcleo y autor de Timsort, resumió la filosofía del lenguaje en un mensaje a <code>comp.lang.python</code>: veinte aforismos, de los que escribió diecinueve, dejando el último para que lo completara Guido. Nunca lo hizo. En 2004 se convirtieron en el <abbr>PEP</abbr> 20, y el intérprete los muestra cuando importas el módulo <code>this</code>:</p>
+
+<pre class="pycon" title="import this.">
+>>> import this
+</pre>
+
+<p>Vuelve a leer la línea catorce: «unless you're Dutch» («salvo que seas neerlandés») es un guiño a Guido. La broma va más allá. El módulo que dice «Explícito es mejor que implícito» y «La legibilidad cuenta» guarda el texto cifrado con ROT13, la sustitución que mueve cada letra trece posiciones en el alfabeto. Aplicarla dos veces devuelve el original. El tercer ejercicio te pide escribirla.</p>
+
+<pre class="pycon" title="El código fuente de this, y cómo leerlo.">
+>>> this.s[:33]
+>>> import codecs
+>>> codecs.decode(this.s, "rot13")[:33]
+</pre>
+
+<h2 id="huevos-de-pascua">Huevos de Pascua</h2>
+
+<p>La costumbre de Python de esconder bromas en el código tiene algunos ejemplos más. Quienes echan de menos las llaves de C a veces preguntan cuándo las aceptará Python, y <code>__future__</code> responde. El 1 de abril de 2009, el <abbr>PEP</abbr> 401 anunció que Guido se retiraba y que Barry Warsaw, nombrado <em>Friendly Language Uncle For Life</em> (<abbr>FLUFL</abbr>, tío simpático vitalicio del lenguaje), recuperaba el operador <code>&lt;&gt;</code>. La broma se implementó en el analizador, y sigue funcionando:</p>
+
+<pre class="pycon" title="Dos respuestas del compilador." data-fresh>
+>>> from __future__ import braces
+>>> from __future__ import barry_as_FLUFL
+>>> 1 <> 2
+>>> 1 != 2
+</pre>
+
+<p>Los dos son indicadores reales del compilador, tratados en la gramática y el analizador de CPython; arriba viste que <code>barry_as_FLUFL</code> tiene incluso una versión «obligatoria», la 4.0, que no existe. Hay uno más: <code>import antigravity</code> abre el navegador en <a href="https://xkcd.com/353/">xkcd 353</a>, la viñeta en la que un monigote sale volando tras descubrir Python. Está en la biblioteca estándar, así que pruébalo en tu ordenador (no en el Lab, que no tiene navegador que abrir).</p>

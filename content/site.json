@@ -6,6 +6,11 @@
   "default_lang": "en",
   "parts": [
     {
+      "id": "prologue",
+      "tag": "P",
+      "chapters": ["history"]
+    },
+    {
       "id": "part-1",
       "chapters": ["execution", "objects", "numbers-text", "collections", "functions", "iteration", "errors"]
     }

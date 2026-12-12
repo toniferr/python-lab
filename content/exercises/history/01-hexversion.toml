@@ -1,0 +1,71 @@
+level = 1
+
+starter = '''
+def hexversion(major, minor, micro, level="final", serial=0):
+    """Pack a version into one integer, like sys.hexversion."""
+    ...
+'''
+
+solution = '''
+LEVELS = {"alpha": 0xA, "beta": 0xB, "candidate": 0xC, "final": 0xF}
+
+
+def hexversion(major, minor, micro, level="final", serial=0):
+    """Pack a version into one integer, like sys.hexversion."""
+    return (major << 24) | (minor << 16) | (micro << 8) | (LEVELS[level] << 4) | serial
+'''
+
+tests = '''
+import sys
+
+def test_final_release():
+    assert hexversion(3, 14, 0) == 0x030E00F0
+
+def test_alpha_beta_and_candidate():
+    assert hexversion(3, 15, 0, "alpha", 1) == 0x030F00A1
+    assert hexversion(3, 15, 0, "beta", 4) == 0x030F00B4
+    assert hexversion(3, 15, 0, "candidate", 3) == 0x030F00C3
+
+def test_python_2():
+    assert hexversion(2, 7, 18) == 0x020712F0
+
+def test_matches_the_running_interpreter():
+    assert hexversion(*sys.version_info) == sys.hexversion
+
+def test_order_of_integers_is_order_of_versions():
+    versions = [(3, 10, 0), (3, 9, 18), (3, 14, 0, "beta", 2), (3, 14, 0), (2, 7, 18), (3, 14, 0, "alpha", 7)]
+    by_number = sorted(versions, key=lambda v: hexversion(*v))
+    assert by_number == [(2, 7, 18), (3, 9, 18), (3, 10, 0), (3, 14, 0, "alpha", 7), (3, 14, 0, "beta", 2), (3, 14, 0)]
+'''
+
+[title]
+en = "sys.hexversion by hand"
+es = "sys.hexversion a mano"
+
+[statement]
+en = '''
+<p>Write <code>hexversion(major, minor, micro, level="final", serial=0)</code>, which packs a version into a single integer the way <code>sys.hexversion</code> does:</p>
+<ul>
+<li>bits 24 to 31: <code>major</code>; bits 16 to 23: <code>minor</code>; bits 8 to 15: <code>micro</code>;</li>
+<li>bits 4 to 7: the release level, <code>0xA</code> for <code>"alpha"</code>, <code>0xB</code> for <code>"beta"</code>, <code>0xC</code> for <code>"candidate"</code> and <code>0xF</code> for <code>"final"</code>;</li>
+<li>bits 0 to 3: <code>serial</code>.</li>
+</ul>
+<p>For example, <code>hexversion(3, 14, 0)</code> is <code>0x030E00F0</code>. The same names are used by <code>sys.version_info</code>, so <code>hexversion(*sys.version_info)</code> must equal <code>sys.hexversion</code>.</p>
+'''
+es = '''
+<p>Escribe <code>hexversion(major, minor, micro, level="final", serial=0)</code>, que empaqueta una versión en un único entero como hace <code>sys.hexversion</code>:</p>
+<ul>
+<li>bits 24 a 31: <code>major</code>; bits 16 a 23: <code>minor</code>; bits 8 a 15: <code>micro</code>;</li>
+<li>bits 4 a 7: el nivel de la versión, <code>0xA</code> para <code>"alpha"</code>, <code>0xB</code> para <code>"beta"</code>, <code>0xC</code> para <code>"candidate"</code> y <code>0xF</code> para <code>"final"</code>;</li>
+<li>bits 0 a 3: <code>serial</code>.</li>
+</ul>
+<p>Por ejemplo, <code>hexversion(3, 14, 0)</code> es <code>0x030E00F0</code>. <code>sys.version_info</code> usa los mismos nombres, así que <code>hexversion(*sys.version_info)</code> debe ser igual a <code>sys.hexversion</code>.</p>
+'''
+
+[hints]
+en = ["Shift each field to its place with <code>&lt;&lt;</code> and combine them with <code>|</code>: <code>major &lt;&lt; 24</code> puts the major version in the top byte.", "A dictionary from the level name to its digit avoids a chain of <code>if</code>s."]
+es = ["Desplaza cada campo a su sitio con <code>&lt;&lt;</code> y combínalos con <code>|</code>: <code>major &lt;&lt; 24</code> pone la versión mayor en el byte más alto.", "Un diccionario del nombre del nivel a su dígito evita una cadena de <code>if</code>."]
+
+[explanation]
+en = '''<p>Placing the most significant field in the highest bits is what makes the integers sort like the versions: any difference in <code>major</code> outweighs everything to its right, and so on down. The same trick explains why <code>0xF</code> was chosen for <em>final</em>: it is the highest digit, so 3.14.0 final sorts after all its alphas, betas and candidates. C extensions compare against the same number, <code>PY_VERSION_HEX</code>, in preprocessor conditions such as <code>#if PY_VERSION_HEX &gt;= 0x030D0000</code>.</p>'''
+es = '''<p>Colocar el campo más significativo en los bits más altos es lo que hace que los enteros se ordenen como las versiones: cualquier diferencia en <code>major</code> pesa más que todo lo que tiene a su derecha, y así sucesivamente. El mismo truco explica por qué se eligió <code>0xF</code> para <em>final</em>: es el dígito más alto, así que 3.14.0 final queda detrás de todas sus alfas, betas y candidatas. Las extensiones en C comparan con ese mismo número, <code>PY_VERSION_HEX</code>, en condiciones del preprocesador como <code>#if PY_VERSION_HEX &gt;= 0x030D0000</code>.</p>'''
