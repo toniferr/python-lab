@@ -1,0 +1,116 @@
+level = 3
+
+starter = '''
+def run_all(tasks):
+    """Call every task; return the results or raise an ExceptionGroup."""
+    return [task() for task in tasks]
+'''
+
+solution = '''
+def run_all(tasks):
+    """Call every task; return the results or raise an ExceptionGroup."""
+    results, errors = [], []
+    for task in tasks:
+        try:
+            results.append(task())
+        except Exception as error:
+            error.add_note(f"in task {getattr(task, '__name__', repr(task))}")
+            errors.append(error)
+    if errors:
+        raise ExceptionGroup(f"{len(errors)} of {len(tasks)} tasks failed", errors)
+    return results
+'''
+
+tests = '''
+def ok():
+    return 1
+
+def bad_value():
+    raise ValueError("v")
+
+def bad_type():
+    raise TypeError("t")
+
+def interrupted():
+    raise KeyboardInterrupt
+
+def catch(tasks):
+    try:
+        run_all(tasks)
+    except ExceptionGroup as group:
+        return group
+    return None
+
+def test_all_ok():
+    assert run_all([ok, ok, lambda: 2]) == [1, 1, 2]
+
+def test_runs_every_task_and_groups_failures():
+    calls = []
+    def tracked():
+        calls.append(1)
+        return 1
+    group = catch([bad_value, tracked, bad_type, tracked])
+    assert len(calls) == 2
+    assert [type(e) for e in group.exceptions] == [ValueError, TypeError]
+    assert str(group) == "2 of 4 tasks failed (2 sub-exceptions)"
+
+def test_notes_name_the_task():
+    group = catch([ok, bad_value])
+    assert group.exceptions[0].__notes__ == ["in task bad_value"]
+
+def test_works_with_except_star():
+    seen = []
+    try:
+        try:
+            run_all([bad_value, bad_type, bad_value])
+        except* ValueError as g:
+            seen.append(len(g.exceptions))
+    except* TypeError as g:
+        seen.append(("rest", len(g.exceptions)))
+    assert seen == [2, ("rest", 1)]
+
+def test_does_not_catch_keyboard_interrupt():
+    try:
+        run_all([ok, interrupted, bad_value])
+    except KeyboardInterrupt:
+        return
+    assert False, "KeyboardInterrupt must stop everything"
+'''
+
+[title]
+en = "Run everything, report every failure"
+es = "Ejecuta todo, informa de cada fallo"
+
+[statement]
+en = '''
+<p><code>run_all(tasks)</code> receives a list of functions with no arguments. Change it so that a failing task does not stop the others:</p>
+<ul>
+<li>Call every task, in order. If none fails, return the list of results.</li>
+<li>If some fail with an <code>Exception</code>, raise at the end an <code>ExceptionGroup</code> with the message <code>"2 of 4 tasks failed"</code> (the counts that apply) containing those exceptions in order.</li>
+<li>Add to each collected exception the note <code>"in task &lt;name&gt;"</code>, with the task's <code>__name__</code>.</li>
+<li>Exceptions that are not <code>Exception</code>, such as <code>KeyboardInterrupt</code>, must stop everything at once.</li>
+</ul>
+'''
+es = '''
+<p><code>run_all(tasks)</code> recibe una lista de funciones sin argumentos. Cámbiala para que una tarea que falla no detenga a las demás:</p>
+<ul>
+<li>Llama a todas las tareas, en orden. Si ninguna falla, devuelve la lista de resultados.</li>
+<li>Si alguna falla con una <code>Exception</code>, lanza al final un <code>ExceptionGroup</code> con el mensaje <code>"2 of 4 tasks failed"</code> (con las cuentas que correspondan) que contenga esas excepciones en orden.</li>
+<li>Añade a cada excepción recogida la nota <code>"in task &lt;nombre&gt;"</code>, con el <code>__name__</code> de la tarea.</li>
+<li>Las excepciones que no son <code>Exception</code>, como <code>KeyboardInterrupt</code>, deben detenerlo todo al momento.</li>
+</ul>
+'''
+
+[hints]
+en = [
+  "Two lists, results and errors. Wrap each call in <code>try / except Exception as error</code>: that lets <code>KeyboardInterrupt</code> through on its own.",
+  "<code>error.add_note(text)</code> adds the note. <code>ExceptionGroup(message, errors)</code> requires a non-empty list, so raise it only if there are errors.",
+]
+es = [
+  "Dos listas, resultados y errores. Envuelve cada llamada en <code>try / except Exception as error</code>: así <code>KeyboardInterrupt</code> pasa por sí sola.",
+  "<code>error.add_note(texto)</code> añade la nota. <code>ExceptionGroup(mensaje, errores)</code> exige una lista no vacía, así que lánzalo solo si hay errores.",
+]
+
+[explanation]
+en = '''<p>This is, in small, what <code>asyncio.TaskGroup</code> does with concurrent tasks. Notes appear at the end of each sub-exception in the traceback, so the report says which task failed without wrapping the exceptions in new types, and <code>except*</code> can still select them by their original class. The message of a group, as <code>str()</code> shows, adds “(2 sub-exceptions)” on its own.</p>'''
+es = '''<p>Es, en pequeño, lo que hace <code>asyncio.TaskGroup</code> con tareas concurrentes. Las notas aparecen al final de cada subexcepción en el traceback, así que el informe dice qué tarea falló sin envolver las excepciones en tipos nuevos, y <code>except*</code> puede seguir seleccionándolas por su clase original. El mensaje de un grupo, como muestra <code>str()</code>, añade por su cuenta «(2 sub-exceptions)».</p>'''

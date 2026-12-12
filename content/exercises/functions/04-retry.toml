@@ -1,0 +1,107 @@
+level = 3
+
+starter = '''
+import functools
+
+
+def retry(times, exceptions=(Exception,)):
+    ...
+'''
+
+solution = '''
+import functools
+
+
+def retry(times, exceptions=(Exception,)):
+    def decorator(func):
+        @functools.wraps(func)
+        def wrapper(*args, **kwargs):
+            for attempt in range(1, times + 1):
+                try:
+                    return func(*args, **kwargs)
+                except exceptions:
+                    if attempt == times:
+                        raise
+        return wrapper
+    return decorator
+'''
+
+tests = '''
+def flaky(failures, exc=ConnectionError):
+    """A function that fails `failures` times and then succeeds."""
+    state = {"calls": 0}
+    def fetch(x, scale=1):
+        state["calls"] += 1
+        if state["calls"] <= failures:
+            raise exc(f"attempt {state['calls']}")
+        return x * scale
+    return fetch, state
+
+def test_succeeds_after_failures():
+    fetch, state = flaky(2)
+    assert retry(3)(fetch)(5, scale=2) == 10
+    assert state["calls"] == 3
+
+def test_gives_up_and_reraises_the_last_error():
+    fetch, state = flaky(10)
+    try:
+        retry(3)(fetch)(1)
+    except ConnectionError as e:
+        assert str(e) == "attempt 3"
+    else:
+        assert False, "should have raised"
+    assert state["calls"] == 3
+
+def test_only_retries_listed_exceptions():
+    fetch, state = flaky(1, exc=KeyError)
+    try:
+        retry(5, exceptions=(ConnectionError,))(fetch)(1)
+    except KeyError:
+        pass
+    assert state["calls"] == 1
+
+def test_works_as_decorator_and_keeps_name():
+    @retry(2)
+    def ping():
+        """Ping."""
+        return "pong"
+    assert (ping(), ping.__name__, ping.__doc__) == ("pong", "ping", "Ping.")
+'''
+
+[title]
+en = "A decorator with arguments: retry"
+es = "Un decorador con argumentos: retry"
+
+[statement]
+en = '''
+<p>Write <code>retry(times, exceptions=(Exception,))</code>, a decorator <em>factory</em>: <code>@retry(3)</code> makes the decorated function try again when it raises one of the given exceptions, up to <code>times</code> attempts in total.</p>
+<ul>
+<li>If an attempt succeeds, return its result immediately.</li>
+<li>If all attempts fail, let the <strong>last</strong> exception propagate unchanged.</li>
+<li>Other exceptions are not retried: they propagate at once.</li>
+<li>Pass through every argument (positional and keyword) and keep the metadata of the function.</li>
+</ul>
+'''
+es = '''
+<p>Escribe <code>retry(times, exceptions=(Exception,))</code>, una <em>fábrica</em> de decoradores: <code>@retry(3)</code> hace que la función decorada lo vuelva a intentar cuando lanza una de las excepciones indicadas, hasta <code>times</code> intentos en total.</p>
+<ul>
+<li>Si un intento sale bien, devuelve su resultado enseguida.</li>
+<li>Si fallan todos, deja que se propague la <strong>última</strong> excepción sin tocarla.</li>
+<li>Las demás excepciones no se reintentan: se propagan al momento.</li>
+<li>Pasa todos los argumentos (posicionales y por nombre) y conserva los metadatos de la función.</li>
+</ul>
+'''
+
+[hints]
+en = [
+  "Three levels: <code>retry(...)</code> returns <code>decorator(func)</code>, which returns <code>wrapper(*args, **kwargs)</code>.",
+  "<code>except exceptions:</code> accepts a tuple of classes. Inside the handler, a bare <code>raise</code> re-raises the exception being handled, with its original traceback.",
+]
+es = [
+  "Tres niveles: <code>retry(...)</code> devuelve <code>decorator(func)</code>, que devuelve <code>wrapper(*args, **kwargs)</code>.",
+  "<code>except exceptions:</code> acepta una tupla de clases. Dentro del manejador, un <code>raise</code> a secas relanza la excepción que se está tratando, con su traceback original.",
+]
+
+[explanation]
+en = '''<p>The bare <code>raise</code> in the last attempt preserves the original traceback, which points at the line that really failed; <code>raise e</code> would work too but adds the current line to it. In production you would add a pause between attempts that grows exponentially, with some randomness (<em>jitter</em>), so that many clients retrying at once do not hammer the same server in sync; libraries such as <code>tenacity</code> implement exactly this pattern.</p>'''
+es = '''<p>El <code>raise</code> a secas del último intento conserva el traceback original, que apunta a la línea que falló de verdad; <code>raise e</code> también funcionaría, pero le añade la línea actual. En producción añadirías una pausa entre intentos que crezca exponencialmente, con algo de aleatoriedad (<em>jitter</em>), para que muchos clientes reintentando a la vez no golpeen el mismo servidor sincronizados; librerías como <code>tenacity</code> implementan justo este patrón.</p>'''

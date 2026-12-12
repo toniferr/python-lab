@@ -1,0 +1,162 @@
+<!--meta {
+  "slug": "containers-and-hashing",
+  "title": "Containers and hashing",
+  "headline": "What lists, dicts and sets really cost",
+  "dek": "A list is a dynamic array; a dict and a set are hash tables. Those two data structures explain the cost of every operation you do with them, why some objects cannot be dictionary keys, and why dicts remember insertion order.",
+  "goals": [
+    "The cost (complexity) of the common operations on <code>list</code>, <code>tuple</code>, <code>dict</code> and <code>set</code>.",
+    "How a dynamic array grows, and why <code>append</code> is cheap but <code>insert(0, x)</code> is not.",
+    "Hash tables: the contract between <code>__hash__</code> and <code>__eq__</code>, and why mutable objects are not hashable.",
+    "The specialised containers of <code>collections</code>: <code>deque</code>, <code>Counter</code>, <code>defaultdict</code>, <code>OrderedDict</code>."
+  ]
+} -->
+
+<p>Choosing the right container is the first performance decision in almost any program, and Python makes it easy to choose badly without noticing: <code>x in my_list</code> and <code>x in my_set</code> read the same, but one inspects every element and the other goes straight to the answer. This chapter opens up the built-in containers to see what each operation does.</p>
+
+<h2 id="list">Lists are dynamic arrays</h2>
+
+<p>A <code>list</code> is not a linked list. It is a contiguous array of <em>references</em> (pointers to objects) with some spare capacity at the end. That makes indexing <code>a[i]</code> immediate, and it determines everything else:</p>
+
+<ul>
+  <li><code>append</code> writes into the spare capacity. When it runs out, the list asks for a bigger block (about 12.5 % more, plus a little) and copies the references. Since resizes are rare, the <em>amortised</em> cost of <code>append</code> is constant.</li>
+  <li><code>insert(0, x)</code> and <code>pop(0)</code> must shift every other reference one position: their cost is proportional to the length.</li>
+  <li><code>x in a</code>, <code>a.index(x)</code> and <code>a.remove(x)</code> compare element by element: linear.</li>
+</ul>
+
+<pre class="pycon" title="The capacity grows in steps, not one element at a time.">
+>>> import sys
+>>> sizes = []
+>>> items = []
+>>> for n in range(20):
+...     sizes.append(sys.getsizeof(items))
+...     items.append(n)
+...
+>>> sizes
+</pre>
+
+<p>The size jumps only from time to time: in between, appends fill capacity that was already reserved. Each slot costs 8 bytes (one pointer); the objects themselves live elsewhere, which is why a list can hold anything, and why a list of a million small integers uses much more memory than a NumPy array or an <code>array.array</code>, which store raw values.</p>
+
+<aside class="note"><p>If you need to add and remove at both ends, use <code>collections.deque</code>: a linked list of blocks with constant-time <code>appendleft</code> and <code>popleft</code>. It is the natural structure for queues and for keeping “the last N” items (<code>deque(maxlen=N)</code>).</p></aside>
+
+<h2 id="tuple">Tuples: fixed records</h2>
+
+<p>A <code>tuple</code> is an immutable array: it is created with its final size and never changes. It is the natural type for records of fixed shape (a point, a date, a row from a database) and for returning several values from a function. Packing and unpacking make it almost invisible:</p>
+
+<pre class="pycon" title="Packing, unpacking and starred targets.">
+>>> point = 3, 4
+>>> x, y = point
+>>> first, *middle, last = range(6)
+>>> first, middle, last
+>>> a, b = 1, 2
+>>> a, b = b, a
+>>> a, b
+</pre>
+
+<p>Being immutable has two practical advantages: a tuple can be shared without fear of it changing, and, if its elements are hashable, the tuple itself is hashable, so it can be a dictionary key, for example a <code>(row, column)</code> coordinate.</p>
+
+<h2 id="hashing">Hash tables in one page</h2>
+
+<p>A <code>dict</code> and a <code>set</code> find an element without looking at the others. The trick is a <strong>hash function</strong>: <code>hash(key)</code> turns the key into an integer, and that integer, reduced to the size of the table, says in which slot to look. If the slot holds another key (a <em>collision</em>), the table tries other slots following a fixed sequence (<em>probing</em>) until it finds the key or an empty slot.</p>
+
+<p>For this to work, keys must respect a contract:</p>
+
+<ol>
+  <li>if <code>a == b</code>, then <code>hash(a) == hash(b)</code> (equal keys must land in the same place);</li>
+  <li>the hash of an object must not change while it is in a table.</li>
+</ol>
+
+<p>The second rule is why mutable containers are <strong>not hashable</strong>: if you could use a list as a key and then append to it, its hash would change and the dict would look for it in the wrong slot forever. Python prevents it:</p>
+
+<pre class="pycon" title="Hashable and unhashable.">
+>>> hash(42), hash(True), hash((1, 2)) == hash((1, 2))
+>>> {[1, 2]: "list as key"}
+>>> {(1, [2]): "tuple containing a list"}
+</pre>
+
+<p>Integers hash to themselves (reduced modulo the Mersenne prime 2<sup>61</sup>−1), and <code>hash(1) == hash(1.0) == hash(True)</code>, as rule 1 requires, because <code>1 == 1.0 == True</code>. That has a surprising consequence: <code>{1: "a", True: "b"}</code> is a dictionary with a single key.</p>
+
+<aside class="pitfall"><p>String hashes are <strong>randomised</strong> per process (<abbr>PEP</abbr> 456): <code>hash("abc")</code> gives a different number each time you start Python, unless you set <code>PYTHONHASHSEED</code>. It is a defence against attacks that send thousands of keys designed to collide. Never store hashes or depend on the iteration order of a <code>set</code> of strings: it can change from one run to the next.</p></aside>
+
+<p>If you define <code>__eq__</code> in a class, Python sets its <code>__hash__</code> to <code>None</code> (making it unhashable) unless you also define <code>__hash__</code>, precisely to protect the contract. Remember the rule: <em>hash what you compare</em>, using the same fields.</p>
+
+<h2 id="dict">Dictionaries: compact and ordered</h2>
+
+<p>The <code>dict</code> is the most important data structure in CPython: module namespaces, the attributes of your objects and keyword arguments are all dicts. Since Python 3.7 the language guarantees that dicts preserve <strong>insertion order</strong>. It was not a design goal: it was a side effect of a more compact layout, proposed by Raymond Hettinger and implemented in CPython 3.6, that turned out to be so convenient that it became a guarantee.</p>
+
+<aside class="hood"><p>A modern dict is two arrays. The first, small one, is the hash table proper: it stores only <em>indices</em> (1, 2, 4 or 8 bytes each, depending on the size). The second stores the entries <code>(hash, key, value)</code> in insertion order, packed together. A lookup hashes the key, probes the index table, and follows the index to the entry. Iterating just walks the entries array, so the order is the insertion order, and the memory is much smaller than in the old layout, which left a third of 24-byte slots empty.</p>
+<p>Probing is not linear: CPython uses the recurrence <code>i = (5*i + 1 + perturb) mod size</code>, with <code>perturb</code> initialised with the full hash and shifted right 5 bits at each step, so that the high bits of the hash also take part. Sets use a different strategy, with some linear probing first, because they are optimised for membership tests.</p></aside>
+
+<p>The everyday consequences: lookup, insertion and deletion are constant on average; <code>key in d</code> is constant; iterating over <code>d</code>, <code>d.keys()</code>, <code>d.values()</code> or <code>d.items()</code> follows the insertion order. The views returned by <code>keys()</code> and <code>items()</code> are live and support set operations:</p>
+
+<pre class="pycon" title="Order, views and set operations on keys.">
+>>> stock = {"pears": 3, "apples": 5}
+>>> stock["figs"] = 0
+>>> list(stock)
+>>> stock.keys() & {"apples", "kiwis"}
+>>> {name: n for name, n in stock.items() if n}
+>>> stock | {"kiwis": 7}
+</pre>
+
+<h2 id="set">Sets</h2>
+
+<p>A <code>set</code> is a hash table without values: unordered, without duplicates, with constant-time membership and the operations of set theory: union <code>|</code>, intersection <code>&amp;</code>, difference <code>-</code> and symmetric difference <code>^</code>. Its immutable sibling, <code>frozenset</code>, is hashable, so it can be an element of another set or a dictionary key.</p>
+
+<pre class="py" data-run title="Membership in a list is linear; in a set, constant.">
+import time
+
+data_list = list(range(200_000))
+data_set = set(data_list)
+targets = range(199_000, 200_000)
+
+start = time.perf_counter()
+hits = sum(t in data_list for t in targets)
+mid = time.perf_counter()
+hits_set = sum(t in data_set for t in targets)
+end = time.perf_counter()
+
+print(f"list: {hits} hits in {(mid - start) * 1000:8.1f} ms")
+print(f"set:  {hits_set} hits in {(end - mid) * 1000:8.1f} ms")
+</pre>
+
+<h2 id="complexity">The cost table</h2>
+
+<p>Average costs, with <em>n</em> the size of the container. Memorising this table is one of the most profitable things you can do as a Python programmer:</p>
+
+<table>
+  <thead><tr><th>Operation</th><th><code>list</code></th><th><code>deque</code></th><th><code>dict</code> / <code>set</code></th></tr></thead>
+  <tbody>
+    <tr><td>index <code>c[i]</code></td><td>O(1)</td><td>O(n) at the middle</td><td>–</td></tr>
+    <tr><td>add at the end</td><td>O(1) amortised</td><td>O(1)</td><td>O(1) (insert)</td></tr>
+    <tr><td>add / remove at the start</td><td>O(n)</td><td>O(1)</td><td>–</td></tr>
+    <tr><td><code>x in c</code></td><td>O(n)</td><td>O(n)</td><td>O(1)</td></tr>
+    <tr><td>remove a given element</td><td>O(n)</td><td>O(n)</td><td>O(1)</td></tr>
+    <tr><td>sort</td><td>O(n log n)</td><td>–</td><td>–</td></tr>
+    <tr><td>iterate</td><td>O(n)</td><td>O(n)</td><td>O(n)</td></tr>
+  </tbody>
+</table>
+
+<p>The sort, by the way, is <strong>Timsort</strong> (Tim Peters, 2002; replaced in 3.11 by its variant <em>Powersort</em>, with a better merge policy): it detects runs that are already ordered in the data, so it is linear on almost-sorted lists, and it is <em>stable</em>, which lets you sort by several keys in successive passes.</p>
+
+<h2 id="collections">The <code>collections</code> module</h2>
+
+<p>Four specialised containers solve recurring problems with less code and fewer bugs than doing it by hand:</p>
+
+<pre class="pycon" title="Counter, defaultdict, deque and OrderedDict.">
+>>> from collections import Counter, defaultdict, deque, OrderedDict
+>>> Counter("mississippi").most_common(2)
+>>> by_length = defaultdict(list)
+>>> for word in ["ox", "cat", "dog", "emu", "yak", "eagle"]:
+...     by_length[len(word)].append(word)
+...
+>>> dict(by_length)
+>>> recent = deque(maxlen=3)
+>>> for page in ["home", "docs", "lab", "blog"]:
+...     recent.append(page)
+...
+>>> recent
+>>> cache = OrderedDict(a=1, b=2, c=3)
+>>> cache.move_to_end("a")
+>>> list(cache)
+</pre>
+
+<p><code>Counter</code> counts hashable things and supports arithmetic between counters. <code>defaultdict</code> calls a factory (<code>list</code>, <code>int</code>, <code>set</code>…) the first time a missing key is used, which removes the “if key not in d: d[key] = []” dance. <code>deque(maxlen=N)</code> discards from the other end when it is full. And <code>OrderedDict</code>, although every dict is now ordered, keeps something useful: <code>move_to_end</code> and <code>popitem(last=False)</code>, the two operations of an LRU cache, which you will build in an exercise.</p>

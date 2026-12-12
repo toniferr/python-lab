@@ -1,0 +1,25 @@
+<!--meta {"title": "El Lab", "dek": "Un CPython 3.14 de verdad ejecutándose en tu navegador. Escribe un programa, ejecútalo y míralo con los ojos del compilador: tokens, árbol sintáctico, tabla de símbolos, bytecode y las instrucciones especializadas del intérprete adaptativo."} -->
+<h2>Qué estás viendo</h2>
+
+<p>Cuando pulsas <kbd>Ejecutar</kbd>, el código viaja a un Web Worker donde se ejecuta <a href="https://pyodide.org/">Pyodide</a>: el mismo intérprete CPython que instalarías en tu ordenador, compilado a WebAssembly. Tu programa no se traduce ni se simula: lo compila y lo ejecuta CPython, con su biblioteca estándar. Si se queda atascado en un bucle, <kbd>Parar</kbd> descarta ese worker y arranca uno limpio.</p>
+
+<p>Las otras pestañas enseñan lo que CPython hace <em>antes</em> de ejecutar nada, con los mismos módulos que él mismo te ofrece para inspeccionarlo:</p>
+
+<dl class="terms">
+  <dt>Tokens: <code>tokenize</code></dt>
+  <dd>La primera pasada lee caracteres y produce tokens. Aquí la sangría deja de ser espacio en blanco y se convierte en estructura: los tokens <code>INDENT</code> y <code>DEDENT</code> hacen el papel que en otros lenguajes hacen las llaves.</dd>
+  <dt>AST: <code>ast</code></dt>
+  <dd>El parser PEG comprueba la gramática y construye el árbol de sintaxis abstracta. Un <code>SyntaxError</code> nace aquí. El árbol ya no recuerda paréntesis ni comentarios: solo estructura.</dd>
+  <dt>Símbolos: <code>symtable</code></dt>
+  <dd>Antes de generar código, el compilador decide el ámbito de cada nombre. Esa decisión es estática: explica por qué una variable asignada en cualquier punto de una función es local en toda ella, y por qué existe <code>UnboundLocalError</code>.</dd>
+  <dt>Bytecode: <code>dis</code></dt>
+  <dd>El compilador emite instrucciones para una máquina de pila, agrupadas en objetos código (uno por módulo, función, clase, lambda o generador). Señala una instrucción para ver qué parte del código la produjo.</dd>
+  <dt>Especializado: <code>dis(adaptive=True)</code></dt>
+  <dd>Desde Python 3.11, el intérprete observa los tipos que pasan de verdad por cada instrucción y la sustituye, en plena ejecución, por una versión especializada: <code>BINARY_OP</code> pasa a ser <code>BINARY_OP_ADD_INT</code> si solo suma enteros. Escribe un bucle que llame muchas veces a una función y compara.</dd>
+</dl>
+
+<p>El capítulo 0, <a href="@ch:execution">Cómo ejecuta Python tu código</a>, cuenta la historia completa con calma, etapa a etapa.</p>
+
+<h2>Teclado</h2>
+
+<p><kbd>Ctrl</kbd>+<kbd>Intro</kbd> ejecuta; <kbd>Tab</kbd> y <kbd>Mayús</kbd>+<kbd>Tab</kbd> sangran y quitan sangría; <kbd>Ctrl</kbd>+<kbd>/</kbd> comenta líneas; <kbd>Esc</kbd> sale del editor (y luego <kbd>Tab</kbd> avanza). <em>Copiar enlace</em> mete tu programa en la URL, listo para compartir.</p>

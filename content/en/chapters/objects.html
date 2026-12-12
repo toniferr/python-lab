@@ -1,0 +1,194 @@
+<!--meta {
+  "slug": "objects-names-references",
+  "title": "Objects, names and references",
+  "headline": "Names are labels, not boxes",
+  "dek": "Every value in Python is an object, and every variable is a name bound to one. Almost every “strange” behaviour of the language (aliasing, mutable default arguments, copies that are not copies) follows from those two ideas.",
+  "goals": [
+    "The three properties of every object (identity, type and value) and how to inspect them.",
+    "What assignment really does, and the difference between <code>is</code> and <code>==</code>.",
+    "Mutable and immutable objects, aliasing, and how arguments are passed (“call by sharing”).",
+    "Shallow and deep copies, and how CPython decides when an object dies: reference counting plus a cycle collector."
+  ]
+} -->
+
+<p>If you come from C or Java, you probably imagine a variable as a box with a value inside. In Python that picture is wrong, and many bugs come from it. A better one: objects live on their own somewhere in memory, and variables are <em>labels</em> stuck on them. An object can carry many labels, or none at all.</p>
+
+<h2 id="objects">Everything is an object</h2>
+
+<p>In Python, every value is an object: numbers, strings, functions, classes, modules, even <code>None</code> and the types themselves. Every object has three properties:</p>
+
+<ul>
+  <li>an <strong>identity</strong>, which never changes while the object exists (<code>id()</code> returns it);</li>
+  <li>a <strong>type</strong>, which determines what it can do (<code>type()</code> returns it, and it is an object too);</li>
+  <li>a <strong>value</strong>, which may or may not change, depending on the type.</li>
+</ul>
+
+<pre class="pycon" title="Even an integer literal is an object with methods.">
+>>> x = 42
+>>> type(x), isinstance(x, int)
+>>> x.bit_length(), (255).to_bytes(2, "big")
+>>> type(type(x)), type(len), type(None)
+</pre>
+
+<p>There is nothing special about “primitive” types: an <code>int</code> is an object with a type and methods, exactly like a list. That uniformity has a cost (an integer takes 28 bytes rather than 4 or 8) and a huge benefit: everything can be put in a list, passed to a function, stored in a dictionary or inspected at run time.</p>
+
+<h2 id="names">Assignment binds a name to an object</h2>
+
+<p>An assignment <code>name = expression</code> does two things: it evaluates the expression, which produces (or finds) an object, and it <strong>binds</strong> the name to that object. It never copies anything. After <code>b = a</code> there are not two lists: there is one list with two names.</p>
+
+<pre class="pycon" title="Two names, one list.">
+>>> a = [1, 2, 3]
+>>> b = a
+>>> b.append(4)
+>>> a
+>>> a is b, id(a) == id(b)
+</pre>
+
+<p>This is called <em>aliasing</em>: <code>a</code> and <code>b</code> are aliases of the same object. It is not a bug, it is the model. And it is cheap: assigning a list of a million elements costs the same as assigning a number, because only a reference changes hands.</p>
+
+<pre class="dis" title="b = a compiles to a load and a store: no copy anywhere.">
+a = [1, 2, 3]
+b = a
+</pre>
+
+<p>Rebinding a name, on the other hand, does not affect the object or the other names. <code>b = [9]</code> sticks the label <code>b</code> on a new list; <code>a</code> still points to the old one.</p>
+
+<h2 id="identity">Identity and equality: <code>is</code> versus <code>==</code></h2>
+
+<p>Two different questions, two operators. <code>a == b</code> asks whether the <em>values</em> are equal (and calls <code>a.__eq__(b)</code>, which each type defines as it likes). <code>a is b</code> asks whether they are <em>the same object</em> (it compares identities and cannot be overridden).</p>
+
+<pre class="pycon" title="Equal values, different objects.">
+>>> x = [1, 2]
+>>> y = [1, 2]
+>>> x == y, x is y
+</pre>
+
+<p>The rule in practice: use <code>==</code> to compare values, and reserve <code>is</code> for singletons, objects of which there is only one, such as <code>None</code>, <code>True</code>, <code>False</code>, <code>NotImplemented</code> or your own sentinel objects. <code>if result is None:</code> is the correct idiom: faster, and immune to classes that define a strange <code>__eq__</code>.</p>
+
+<aside class="pitfall"><p>Do not use <code>is</code> to compare numbers or strings, even if it sometimes seems to work. CPython keeps a cache of small integers (from −5 to 256) and <em>interns</em> some strings, so <code>is</code> can return <code>True</code> by chance and stop doing so with other values or in another version:</p>
+<pre class="pycon">
+>>> n = 256
+>>> m = 256
+>>> n is m
+>>> n = 257
+>>> m = 257
+>>> n is m
+</pre>
+<p>Since Python 3.8 the compiler even warns you (<code>SyntaxWarning: "is" with 'int' literal. Did you mean "=="?</code>) when it sees <code>x is 257</code>.</p></aside>
+
+<h2 id="mutability">Mutable and immutable</h2>
+
+<p>Some types let you change the value of an object after creating it (<strong>mutable</strong>: <code>list</code>, <code>dict</code>, <code>set</code>, <code>bytearray</code>, most of your classes); others do not (<strong>immutable</strong>: <code>int</code>, <code>float</code>, <code>str</code>, <code>tuple</code>, <code>frozenset</code>, <code>bytes</code>). With an immutable object, every “modification” creates a new object. Watch the identities:</p>
+
+<pre class="pycon" title="+= on a string creates an object; on a list, it modifies it.">
+>>> s = "py"
+>>> before = id(s)
+>>> s += "thon"
+>>> id(s) == before
+>>> items = [1]
+>>> before = id(items)
+>>> items += [2]
+>>> id(items) == before
+</pre>
+
+<p>The same <code>+=</code> does different things because it calls <code>__iadd__</code> if the type defines it (lists do: they extend themselves in place) and otherwise falls back to <code>__add__</code> plus a new assignment (strings, which are immutable). The bytecode is the same, <code>BINARY_OP (+=)</code>; it is the object that decides.</p>
+
+<p>Immutability is shallow: a tuple cannot change <em>which</em> objects it contains, but if one of them is mutable, that object can still change. This leads to one of the most famous puzzles of the language:</p>
+
+<pre class="pycon" title="An error… that did its job anyway.">
+>>> t = (1, [2, 3])
+>>> t[1] += [4]
+>>> t
+</pre>
+
+<p>Both things happen: the list was extended (<code>__iadd__</code> worked on the list) and then the assignment <code>t[1] = …</code> failed because tuples do not support item assignment. The augmented assignment is two steps, and only the second one failed. Look at it in the <a href="@lab">Lab</a>: you will see the <code>BINARY_OP (+=)</code> followed by a <code>STORE_SUBSCR</code>.</p>
+
+<h2 id="arguments">Passing arguments: call by sharing</h2>
+
+<p>When you call <code>f(x)</code>, the parameter inside <code>f</code> becomes one more name bound to the <em>same object</em> that <code>x</code> refers to. This is sometimes called <em>call by sharing</em> (or call by object reference). Two consequences follow, and both are logical once you have the model:</p>
+
+<pre class="pycon" title="Mutating a parameter is visible outside; rebinding it is not.">
+>>> def add_item(bag):
+...     bag.append("item")
+...
+>>> def replace(bag):
+...     bag = ["new"]
+...
+>>> mine = []
+>>> add_item(mine)
+>>> replace(mine)
+>>> mine
+</pre>
+
+<p><code>add_item</code> mutated the shared object; <code>replace</code> only moved its own local label. This explains the most famous trap in Python: <strong>default values are evaluated once</strong>, when <code>def</code> runs, and stored in the function object. If the default is mutable, every call shares it.</p>
+
+<pre class="pycon" title="The mutable default argument.">
+>>> def register(name, seen=[]):
+...     seen.append(name)
+...     return seen
+...
+>>> register("ana")
+>>> register("bob")
+>>> register.__defaults__
+</pre>
+
+<p>The idiom to avoid it is to use <code>None</code> as a sentinel and create the object inside the function: <code>def register(name, seen=None): if seen is None: seen = []</code>. It is the subject of one of the exercises.</p>
+
+<h2 id="copies">Copies: shallow and deep</h2>
+
+<p>When you do want an independent object, you have to ask for it. A <strong>shallow copy</strong> creates a new container with the <em>same</em> elements: <code>list(a)</code>, <code>a[:]</code>, <code>a.copy()</code>, <code>dict(d)</code> or <code>copy.copy(x)</code>. A <strong>deep copy</strong> (<code>copy.deepcopy</code>) also copies, recursively, the objects inside.</p>
+
+<pre class="pycon" title="A shallow copy shares the inner lists.">
+>>> import copy
+>>> grid = [[0, 0], [0, 0]]
+>>> shallow = copy.copy(grid)
+>>> deep = copy.deepcopy(grid)
+>>> grid[0][0] = 99
+>>> shallow, deep
+</pre>
+
+<p>A related trap is multiplying a list that contains lists. <code>[[0] * 3] * 3</code> does not create three rows: it creates one row and a list with three references to it.</p>
+
+<pre class="pycon" title="Three references to the same row.">
+>>> board = [[0] * 3] * 3
+>>> board[0][0] = 1
+>>> board
+>>> [row is board[0] for row in board]
+</pre>
+
+<p>The fix is to create a new row on each iteration: <code>[[0] * 3 for _ in range(3)]</code>. The comprehension evaluates <code>[0] * 3</code> three times; the multiplication evaluated it once.</p>
+
+<h2 id="lifetime">When does an object die?</h2>
+
+<p>Python has no <code>free</code>: objects disappear when nothing refers to them any more. <code>del name</code> does not destroy an object; it removes a <em>name</em>. If that was the last reference, the object is freed immediately.</p>
+
+<pre class="pycon" title="del removes names; the object goes when its last reference goes.">
+>>> class Noisy:
+...     def __del__(self):
+...         print("freed")
+...
+>>> first = Noisy()
+>>> second = first
+>>> del first
+>>> del second
+</pre>
+
+<aside class="hood"><p>In CPython, every object begins with the same header, <code>PyObject</code>: a <strong>reference count</strong> (<code>ob_refcnt</code>) and a pointer to its type (<code>ob_type</code>). Each new reference (a name, a list slot, an argument on the value stack) increments the count; each one that goes away decrements it; when it reaches zero, the type's deallocator runs at once. <code>sys.getrefcount(x)</code> shows the count (plus one, for its own argument), and <code>id(x)</code> is simply the object's memory address.</p>
+<p>Since Python 3.12 some objects are <strong>immortal</strong> (<abbr>PEP</abbr> 683): <code>None</code>, <code>True</code>, the small integers and others have a fixed, enormous count that never changes, which saves work and is essential for running without the GIL.</p>
+<pre class="pycon">
+>>> import sys
+>>> sys.getrefcount(None) > 10**9
+>>> sys.getsizeof(0), sys.getsizeof(2**100), sys.getsizeof([])
+</pre></aside>
+
+<p>Reference counting has one blind spot: <strong>cycles</strong>. If an object refers to itself (or two objects refer to each other), their counts never reach zero even when no name can reach them. For that, CPython has a second mechanism, the <em>cyclic garbage collector</em> (module <code>gc</code>), which runs from time to time, finds groups of objects that are only reachable from each other, and frees them.</p>
+
+<pre class="pycon" title="A cycle survives del; the cycle collector frees it.">
+>>> import gc
+>>> loop = Noisy()
+>>> loop.me = loop
+>>> del loop
+>>> _ = gc.collect()
+</pre>
+
+<p>Most of the time you do not need to think about any of this. But the model of names and objects is not optional: it is the key to understanding every chapter that follows. Containers hold references, functions receive references, closures capture references. When something “changes by itself”, look for the other label.</p>

@@ -1,0 +1,59 @@
+level = 1
+
+starter = '''
+def make_counter(start=0, step=1):
+    count = start
+    def next_value():
+        ...
+    return next_value
+'''
+
+solution = '''
+def make_counter(start=0, step=1):
+    count = start
+    def next_value():
+        nonlocal count
+        value = count
+        count += step
+        return value
+    return next_value
+'''
+
+tests = '''
+def test_counts_from_start():
+    c = make_counter()
+    assert [c(), c(), c()] == [0, 1, 2]
+
+def test_custom_start_and_step():
+    c = make_counter(10, step=5)
+    assert [c(), c(), c()] == [10, 15, 20]
+
+def test_counters_are_independent():
+    a, b = make_counter(), make_counter(100)
+    a(); a()
+    assert (a(), b()) == (2, 100)
+
+def test_state_lives_in_a_cell():
+    c = make_counter()
+    assert c.__code__.co_freevars == ("count", "step")
+'''
+
+[title]
+en = "A counter with memory"
+es = "Un contador con memoria"
+
+[statement]
+en = '''
+<p>Complete <code>make_counter(start=0, step=1)</code>: it returns a function with no parameters that, on each call, returns the next value of the sequence <code>start</code>, <code>start + step</code>, <code>start + 2·step</code>… Each counter keeps its own state, without globals or classes: only a closure.</p>
+'''
+es = '''
+<p>Completa <code>make_counter(start=0, step=1)</code>: devuelve una función sin parámetros que, en cada llamada, devuelve el siguiente valor de la secuencia <code>start</code>, <code>start + step</code>, <code>start + 2·step</code>… Cada contador guarda su propio estado, sin globales ni clases: solo un closure.</p>
+'''
+
+[hints]
+en = ["Assigning to <code>count</code> inside <code>next_value</code> would make it a new local variable. Which declaration tells the compiler it belongs to the enclosing function?"]
+es = ["Asignar a <code>count</code> dentro de <code>next_value</code> la convertiría en una variable local nueva. ¿Qué declaración le dice al compilador que pertenece a la función que la envuelve?"]
+
+[explanation]
+en = '''<p><code>nonlocal count</code> makes the inner function's assignment write into the cell shared with <code>make_counter</code>. Without it, <code>count += step</code> raises <code>UnboundLocalError</code>, as in chapter 0. The last test inspects the result: <code>count</code> and <code>step</code> are the function's free variables. A class with a <code>__call__</code> method would do the same; for small amounts of state, a closure is lighter.</p>'''
+es = '''<p><code>nonlocal count</code> hace que la asignación de la función interior escriba en la celda compartida con <code>make_counter</code>. Sin ella, <code>count += step</code> lanza <code>UnboundLocalError</code>, como en el capítulo 0. El último test inspecciona el resultado: <code>count</code> y <code>step</code> son las variables libres de la función. Una clase con un método <code>__call__</code> haría lo mismo; para poco estado, un closure es más ligero.</p>'''

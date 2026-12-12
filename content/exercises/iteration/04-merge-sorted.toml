@@ -1,0 +1,99 @@
+level = 3
+
+starter = '''
+import heapq
+
+
+def merge_sorted(*iterables):
+    """Lazily merge already-sorted iterables into one sorted stream."""
+    ...
+'''
+
+solution = '''
+import heapq
+
+
+def merge_sorted(*iterables):
+    """Lazily merge already-sorted iterables into one sorted stream."""
+    heap = []
+    for index, iterable in enumerate(iterables):
+        it = iter(iterable)
+        for first in it:
+            heap.append((first, index, it))
+            break
+    heapq.heapify(heap)
+    while heap:
+        value, index, it = heap[0]
+        yield value
+        for nxt in it:
+            heapq.heapreplace(heap, (nxt, index, it))
+            break
+        else:
+            heapq.heappop(heap)
+'''
+
+tests = '''
+from itertools import count, islice
+
+def test_merges_three_lists():
+    assert list(merge_sorted([1, 4, 7], [2, 5, 8], [3, 6, 9])) == list(range(1, 10))
+
+def test_handles_empty_and_duplicates():
+    assert list(merge_sorted([], [1, 1, 3], [], [1, 2])) == [1, 1, 1, 2, 3]
+
+def test_no_inputs():
+    assert list(merge_sorted()) == []
+
+def test_is_stable_for_equal_values():
+    a = [(1, "a")]
+    b = [(1, "b")]
+    assert list(merge_sorted(a, b)) == [(1, "a"), (1, "b")]
+
+def test_works_on_infinite_iterators():
+    evens, odds = count(0, 2), count(1, 2)
+    assert list(islice(merge_sorted(evens, odds), 6)) == [0, 1, 2, 3, 4, 5]
+
+def test_does_not_compare_iterators():
+    class Opaque:
+        def __init__(self, k): self.k = k
+        def __lt__(self, other): return self.k < other.k
+        def __eq__(self, other): return self.k == other.k
+    out = [o.k for o in merge_sorted([Opaque(1)], [Opaque(1)], [Opaque(0)])]
+    assert out == [0, 1, 1]
+'''
+
+[title]
+en = "Merge sorted streams"
+es = "Mezcla flujos ordenados"
+
+[statement]
+en = '''
+<p>Write the generator <code>merge_sorted(*iterables)</code>: it receives any number of iterables, each one already sorted, and yields all their elements in a single sorted stream. It is the last step of <em>external sorting</em>, used to sort files that do not fit in memory.</p>
+<ul>
+<li>It must be lazy and work with infinite iterators, so you cannot read the inputs into lists, nor use <code>sorted</code>.</li>
+<li>When two values are equal, the one from the earlier iterable comes first.</li>
+<li>Do not use <code>heapq.merge</code>, which solves exactly this: the point is to build it.</li>
+</ul>
+'''
+es = '''
+<p>Escribe el generador <code>merge_sorted(*iterables)</code>: recibe cualquier número de iterables, cada uno ya ordenado, y produce todos sus elementos en un único flujo ordenado. Es el último paso de la <em>ordenación externa</em>, la que se usa para ordenar ficheros que no caben en memoria.</p>
+<ul>
+<li>Debe ser perezoso y funcionar con iteradores infinitos, así que no puedes leer las entradas en listas ni usar <code>sorted</code>.</li>
+<li>Cuando dos valores son iguales, va primero el del iterable anterior.</li>
+<li>No uses <code>heapq.merge</code>, que resuelve justo esto: la gracia está en construirlo.</li>
+</ul>
+'''
+
+[hints]
+en = [
+  "Keep a heap with the current head of each iterator. The smallest head is always at <code>heap[0]</code>: yield it, then replace it with the next element of the same iterator (or remove it if that iterator is exhausted).",
+  "Store tuples <code>(value, index, iterator)</code>. The index breaks ties, so equal values keep the order of the inputs, and the tuple comparison never reaches the iterators, which cannot be compared.",
+]
+es = [
+  "Mantén un montículo (heap) con la cabeza actual de cada iterador. La cabeza más pequeña está siempre en <code>heap[0]</code>: prodúcela y sustitúyela por el siguiente elemento del mismo iterador (o quítala si ese iterador se agotó).",
+  "Guarda tuplas <code>(valor, índice, iterador)</code>. El índice deshace los empates, así que los valores iguales mantienen el orden de las entradas, y la comparación de tuplas nunca llega a los iteradores, que no se pueden comparar.",
+]
+
+[explanation]
+en = '''<p>With <em>k</em> inputs, the heap never holds more than <em>k</em> entries, and each element costs one <code>heapreplace</code>, O(log <em>k</em>). The <code>for … break / else</code> idiom fetches “the next element if there is one” without dealing with <code>StopIteration</code>; <code>next(it, sentinel)</code> with a unique <code>sentinel = object()</code> is the alternative. The last test checks the role of the index: with equal values, comparison would move on to the next field of the tuple, and an iterator there would raise <code>TypeError</code>.</p>'''
+es = '''<p>Con <em>k</em> entradas, el montículo nunca tiene más de <em>k</em> elementos, y cada elemento cuesta un <code>heapreplace</code>, O(log <em>k</em>). El modismo <code>for … break / else</code> obtiene «el siguiente elemento si lo hay» sin pelearse con <code>StopIteration</code>; <code>next(it, centinela)</code> con un <code>centinela = object()</code> único es la alternativa. El último test comprueba el papel del índice: con valores iguales, la comparación pasaría al siguiente campo de la tupla, y un iterador ahí lanzaría <code>TypeError</code>.</p>'''

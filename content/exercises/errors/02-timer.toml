@@ -1,0 +1,92 @@
+level = 2
+
+starter = '''
+import time
+
+
+class Timer:
+    """with Timer() as t: ...   then t.elapsed holds the seconds."""
+    ...
+'''
+
+solution = '''
+import time
+
+
+class Timer:
+    """with Timer() as t: ...   then t.elapsed holds the seconds."""
+
+    def __init__(self, clock=time.perf_counter):
+        self.clock = clock
+        self.elapsed = None
+
+    def __enter__(self):
+        self.start = self.clock()
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        self.elapsed = self.clock() - self.start
+        return False
+'''
+
+tests = '''
+def fake_clock(*times):
+    it = iter(times)
+    return lambda: next(it)
+
+def test_measures_with_the_clock():
+    with Timer(clock=fake_clock(10.0, 12.5)) as t:
+        pass
+    assert t.elapsed == 2.5
+
+def test_elapsed_is_none_before_exit():
+    t = Timer(clock=fake_clock(0.0, 1.0))
+    with t as same:
+        assert same is t and t.elapsed is None
+
+def test_does_not_swallow_exceptions():
+    t = Timer(clock=fake_clock(1.0, 4.0))
+    try:
+        with t:
+            raise KeyError("boom")
+    except KeyError:
+        pass
+    else:
+        assert False, "the KeyError was suppressed"
+    assert t.elapsed == 3.0
+
+def test_default_clock_is_real():
+    with Timer() as t:
+        sum(range(1000))
+    assert isinstance(t.elapsed, float) and t.elapsed >= 0
+'''
+
+[title]
+en = "A Timer context manager"
+es = "Un gestor de contexto Timer"
+
+[statement]
+en = '''
+<p>Write the class <code>Timer</code> so that it can be used as <code>with Timer() as t:</code>, and after the block <code>t.elapsed</code> contains the seconds the block took.</p>
+<ul>
+<li>The constructor accepts an optional <code>clock</code>, a function with no arguments that returns the current time; by default, <code>time.perf_counter</code>. (The tests pass a fake clock to get exact results.)</li>
+<li><code>elapsed</code> is <code>None</code> until the block ends, and <code>as</code> binds the <code>Timer</code> itself.</li>
+<li>If the block raises an exception, <code>elapsed</code> is still recorded and the exception propagates.</li>
+</ul>
+'''
+es = '''
+<p>Escribe la clase <code>Timer</code> para poder usarla como <code>with Timer() as t:</code>, de modo que tras el bloque <code>t.elapsed</code> contenga los segundos que tardó.</p>
+<ul>
+<li>El constructor acepta un <code>clock</code> opcional, una función sin argumentos que devuelve la hora actual; por defecto, <code>time.perf_counter</code>. (Los tests le pasan un reloj falso para obtener resultados exactos.)</li>
+<li><code>elapsed</code> vale <code>None</code> hasta que el bloque termina, y <code>as</code> enlaza el propio <code>Timer</code>.</li>
+<li>Si el bloque lanza una excepción, <code>elapsed</code> se registra igualmente y la excepción se propaga.</li>
+</ul>
+'''
+
+[hints]
+en = ["<code>__enter__</code> stores the start time and returns <code>self</code>. <code>__exit__(self, exc_type, exc, tb)</code> computes the difference and returns <code>False</code> (or <code>None</code>) so that exceptions are not suppressed."]
+es = ["<code>__enter__</code> guarda la hora de inicio y devuelve <code>self</code>. <code>__exit__(self, exc_type, exc, tb)</code> calcula la diferencia y devuelve <code>False</code> (o <code>None</code>) para no suprimir excepciones."]
+
+[explanation]
+en = '''<p>Injecting the clock is a small example of a big idea: code that depends on time, randomness or the network is testable when those dependencies come from outside. <code>perf_counter</code> is the right clock for measuring durations: it is monotonic (it never goes backwards, unlike <code>time.time()</code>, which follows the system clock) and has the best resolution available.</p>'''
+es = '''<p>Inyectar el reloj es un ejemplo pequeño de una idea grande: el código que depende del tiempo, del azar o de la red es testeable cuando esas dependencias vienen de fuera. <code>perf_counter</code> es el reloj adecuado para medir duraciones: es monótono (nunca retrocede, a diferencia de <code>time.time()</code>, que sigue al reloj del sistema) y tiene la mejor resolución disponible.</p>'''

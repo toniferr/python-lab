@@ -1,0 +1,149 @@
+<!--meta {
+  "slug": "numbers-and-text",
+  "title": "Numbers and text",
+  "headline": "Integers without limits, floats with limits, and Unicode",
+  "dek": "Python's integers never overflow, its floats are exactly the IEEE 754 doubles of your processor, and its strings are sequences of Unicode code points that become bytes only when you encode them. Knowing where each one is exact, and where it is not, prevents a whole family of bugs.",
+  "goals": [
+    "Arbitrary-precision integers: how they are stored, floor division and the modulo of negative numbers.",
+    "Binary floating point: why <code>0.1 + 0.2 != 0.3</code>, how to compare floats, and when to use <code>Decimal</code> or <code>Fraction</code>.",
+    "Strings as sequences of code points, normalisation, and efficient building of text.",
+    "Encodings: the difference between <code>str</code> and <code>bytes</code>, and how UTF-8 works."
+  ]
+} -->
+
+<p>Numbers and text look like the simplest part of any language, and in Python they are pleasant to use. But underneath there are three very different machines: an arbitrary-precision integer arithmetic implemented in software, a floating-point arithmetic implemented in your processor's hardware, and a Unicode model that separates characters from bytes. Each has its own rules.</p>
+
+<h2 id="int">Integers without overflow</h2>
+
+<p>A Python <code>int</code> grows as much as needed: there is no maximum value and no overflow. The price is that large integers are stored as arrays of “digits” and their arithmetic is done by software loops, so cost grows with size.</p>
+
+<pre class="pycon" title="Integers grow as needed.">
+>>> 2 ** 100
+>>> (2 ** 100).bit_length(), (10 ** 50) // (3 ** 40)
+>>> import sys
+>>> sys.int_info
+</pre>
+
+<p><code>sys.int_info</code> reveals the representation: base 2<sup>30</sup> digits, each stored in 4 bytes. A number with 100 bits needs 4 digits. Because of that, converting enormous integers to text is quadratic, and since 3.11 Python refuses by default to convert integers with more than 4,300 decimal digits (a protection against denial-of-service attacks with huge numbers in untrusted input). <code>sys.set_int_max_str_digits()</code> changes the limit.</p>
+
+<h3>Two divisions, and a modulo that follows the divisor</h3>
+
+<p><code>/</code> is always <em>true division</em> and returns a <code>float</code>. <code>//</code> is <em>floor division</em>: it rounds towards minus infinity, not towards zero as in C or Java. And <code>%</code> is defined so that <code>a == (a // b) * b + a % b</code> always holds, which means the result has the sign of the divisor:</p>
+
+<pre class="pycon" title="Floor division and modulo with negative numbers.">
+>>> 7 / 2, 7 // 2, -7 // 2
+>>> -7 % 3, 7 % -3
+>>> divmod(-7, 3)
+</pre>
+
+<p>That choice is deliberate and useful: <code>hour % 24</code> is always between 0 and 23, even for negative hours. Also remember that <code>bool</code> is a subclass of <code>int</code>: <code>True + True == 2</code> and <code>sum(x > 0 for x in data)</code> counts positives.</p>
+
+<h2 id="float">Floats: binary fractions with 53 bits</h2>
+
+<p>A Python <code>float</code> is a C <code>double</code>: an IEEE 754 binary64 number with a sign bit, 11 bits of exponent and 52 bits of fraction (53 of precision, counting the implicit leading 1). Its arithmetic is done by the processor and is very fast. But it can only represent exactly the fractions whose denominator is a power of two. <code>0.1</code> is not one of them.</p>
+
+<pre class="pycon" title="The classic.">
+>>> 0.1 + 0.2
+>>> 0.1 + 0.2 == 0.3
+>>> (0.1).hex(), (0.5).hex()
+>>> from decimal import Decimal
+>>> Decimal(0.1)
+</pre>
+
+<p><code>Decimal(0.1)</code> shows the exact value of the double closest to 0.1. When Python prints a float it shows the <em>shortest</em> decimal string that reads back as the same double (<code>repr</code> has worked like that since 3.1), which is why <code>0.1</code> looks exact even though it is not.</p>
+
+<p>Consequences for real code:</p>
+
+<ul>
+  <li>Never compare floats that come from calculations with <code>==</code>. Use <code>math.isclose(a, b)</code>, which by default uses a relative tolerance of 10<sup>−9</sup>.</li>
+  <li><code>round()</code> rounds halves to the nearest even number (<em>banker's rounding</em>), and it works on the stored binary value, which may be just below or above the half you see.</li>
+  <li>There are special values: <code>inf</code>, <code>-inf</code> and <code>nan</code>, and <code>nan</code> is not equal to anything, not even itself.</li>
+</ul>
+
+<pre class="pycon" title="Tolerances, rounding and special values.">
+>>> import math
+>>> math.isclose(0.1 + 0.2, 0.3)
+>>> round(0.5), round(1.5), round(2.5), round(2.675, 2)
+>>> nan = float("nan")
+>>> nan == nan, math.isnan(nan), float("inf") > 10**308
+</pre>
+
+<p><code>round(2.675, 2)</code> gives <code>2.67</code> because the double nearest to 2.675 is 2.67499999… When you need decimal exactness (money, invoices, anything a human adds up by hand), use <code>decimal.Decimal</code> built from <em>strings</em>; for exact rational arithmetic, <code>fractions.Fraction</code>:</p>
+
+<pre class="pycon" title="Exact alternatives.">
+>>> Decimal("0.1") + Decimal("0.2") == Decimal("0.3")
+>>> Decimal("2.675").quantize(Decimal("0.01"))
+>>> from fractions import Fraction
+>>> Fraction(1, 3) + Fraction(1, 6), Fraction(0.75)
+</pre>
+
+<aside class="note"><p><code>Decimal</code> is not magic either: it has finite precision (28 significant digits by default, configurable in the context), and <code>Decimal(1) / 3</code> is still an approximation. What it guarantees is that decimal fractions such as 0.10 are exact and that rounding follows the rules you choose.</p></aside>
+
+<h2 id="str">Strings are sequences of code points</h2>
+
+<p>A <code>str</code> is an immutable sequence of Unicode <strong>code points</strong>: numbers from 0 to 0x10FFFF, each identifying a character in the Unicode standard. <code>len()</code> counts code points, not bytes and not “letters as a human sees them”.</p>
+
+<pre class="pycon" title="Code points, not bytes.">
+>>> word = "año"
+>>> len(word), [ord(c) for c in word], chr(0x1F40D)
+>>> len("🐍"), len("🐍".encode("utf-8"))
+</pre>
+
+<p>One visible character can be several code points. The letter <em>é</em> exists precomposed (U+00E9) and also as <em>e</em> followed by a combining acute accent (U+0301). They look identical, but they are not equal strings. The <code>unicodedata</code> module normalises them:</p>
+
+<pre class="pycon" title="Two ways of writing é.">
+>>> import unicodedata
+>>> composed = "\N{LATIN SMALL LETTER E WITH ACUTE}"
+>>> decomposed = "e\N{COMBINING ACUTE ACCENT}"
+>>> composed == decomposed, len(composed), len(decomposed)
+>>> unicodedata.normalize("NFC", decomposed) == composed
+</pre>
+
+<p>Normalise (usually to NFC) any text you are going to compare, store as a key or use to search, especially if it comes from users or from different systems. macOS, for example, has historically stored file names decomposed.</p>
+
+<h3>Building strings efficiently</h3>
+
+<p>Strings are immutable, so <code>s += piece</code> conceptually creates a new string each time and copies the previous text: building a long text that way in a loop can be quadratic. CPython has an optimisation that, when the string has no other references, extends it in place, but it is fragile (another reference is enough to break it) and other implementations do not have it. The idiom that is always linear is to collect the pieces in a list and join them at the end:</p>
+
+<pre class="py" data-run title="Joining is the portable way to build text.">
+words = ["names", "are", "labels"]
+sentence = " ".join(words)
+lines = [f"{i:>2}. {w.upper()}" for i, w in enumerate(words, 1)]
+print(sentence)
+print("\n".join(lines))
+</pre>
+
+<p>f-strings are the most readable way to format, and they are fast because the compiler turns them into dedicated instructions. Their format mini-language (<code>:&gt;8</code>, <code>:.3f</code>, <code>:,</code>, <code>:x</code>…) is the same as <code>format()</code>'s, and the <code>=</code> specifier prints the expression together with its value, which is perfect for quick debugging:</p>
+
+<pre class="pycon" title="The format mini-language and the = specifier.">
+>>> price, qty = 1234.5, 3
+>>> f"{price:,.2f} € x {qty:03d} = {price * qty:>12,.2f}"
+>>> f"{price * qty = }"
+</pre>
+
+<pre class="dis" title="An f-string compiles to FORMAT_SIMPLE / FORMAT_WITH_SPEC and BUILD_STRING." fn="label">
+def label(name, score):
+    return f"{name}: {score:.1f}"
+</pre>
+
+<h2 id="bytes">Bytes and encodings</h2>
+
+<p>Text in memory is code points; text on disk or on the network is <strong>bytes</strong>. The bridge is an <em>encoding</em>: <code>str.encode()</code> produces <code>bytes</code>, and <code>bytes.decode()</code> produces <code>str</code>. Python 3 never mixes them: concatenating a <code>str</code> with <code>bytes</code> is a <code>TypeError</code>, which forces you to decide where the encoding happens (as late as possible on output, as early as possible on input).</p>
+
+<pre class="pycon" title="UTF-8 uses 1 to 4 bytes per code point.">
+>>> for ch in "aé€🐍":
+...     print(ch, hex(ord(ch)), ch.encode("utf-8"))
+...
+>>> "abc" + b"abc"
+>>> b"caf\xc3\xa9".decode("utf-8"), b"caf\xe9".decode("latin-1")
+</pre>
+
+<p>UTF-8 is a variable-length code with a beautiful design (Ken Thompson and Rob Pike, 1992): ASCII characters keep their single byte; the others use 2, 3 or 4 bytes whose high bits say how long the sequence is (<code>110xxxxx</code>, <code>1110xxxx</code>, <code>11110xxx</code>) and continuation bytes always start with <code>10</code>. You can therefore jump into the middle of a UTF-8 text and find the start of the next character. You will implement the encoder in an exercise.</p>
+
+<aside class="pitfall"><p>Always pass <code>encoding="utf-8"</code> to <code>open()</code> for text files. Without it, Python uses the locale's encoding, which on Windows has historically been something like <code>cp1252</code>: the same program reads the same file differently on different machines. <abbr>PEP</abbr> 686 makes UTF-8 the default from Python 3.15 onwards, but being explicit costs nothing and keeps your code correct on older versions.</p></aside>
+
+<aside class="hood"><p>Since 3.3, CPython stores each string in the most compact of three layouts (<abbr>PEP</abbr> 393): 1 byte per code point if all of them are below 256, 2 bytes if they are below 65,536, and 4 bytes otherwise. One emoji makes the whole string take four bytes per character:</p>
+<pre class="pycon">
+>>> sys.getsizeof("a" * 100), sys.getsizeof("€" * 100), sys.getsizeof("🐍" * 100)
+</pre>
+<p>Integers, as we saw, are arrays of 30-bit digits, and the values from −5 to 256 are preallocated and immortal: every <code>0</code> in your program is the same object. Floats are always 24 bytes: an object header plus the raw 8-byte double.</p></aside>

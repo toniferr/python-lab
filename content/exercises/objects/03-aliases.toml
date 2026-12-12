@@ -1,0 +1,56 @@
+level = 2
+
+starter = '''
+def aliases(names):
+    """names: dict mapping variable names to objects."""
+    ...
+'''
+
+solution = '''
+def aliases(names):
+    """names: dict mapping variable names to objects."""
+    groups = {}
+    for name, obj in names.items():
+        groups.setdefault(id(obj), []).append(name)
+    return sorted(sorted(group) for group in groups.values() if len(group) > 1)
+'''
+
+tests = '''
+def test_two_names_one_list():
+    data = [1, 2]
+    assert aliases({"a": data, "b": data, "c": [1, 2]}) == [["a", "b"]]
+
+def test_equal_is_not_the_same():
+    assert aliases({"x": [0], "y": [0]}) == []
+
+def test_several_groups_sorted():
+    p, q = {}, set()
+    result = aliases({"q2": q, "p1": p, "q1": q, "p2": p, "alone": []})
+    assert result == [["p1", "p2"], ["q1", "q2"]]
+
+def test_three_aliases():
+    obj = object()
+    assert aliases({"c": obj, "a": obj, "b": obj}) == [["a", "b", "c"]]
+'''
+
+[title]
+en = "Find the aliases"
+es = "Encuentra los alias"
+
+[statement]
+en = '''
+<p>Given a dictionary that maps variable names to objects (like the one <code>globals()</code> returns), write <code>aliases(names)</code>, which finds the names that refer to <strong>the same object</strong>. Return a list of groups; each group is the sorted list of names of one object that has more than one name. Sort the groups too.</p>
+<p>Two equal but distinct objects are not aliases.</p>
+'''
+es = '''
+<p>Dado un diccionario que asocia nombres de variable con objetos (como el que devuelve <code>globals()</code>), escribe <code>aliases(names)</code>, que encuentra los nombres que se refieren <strong>al mismo objeto</strong>. Devuelve una lista de grupos; cada grupo es la lista ordenada de nombres de un objeto que tiene más de un nombre. Ordena también los grupos.</p>
+<p>Dos objetos iguales pero distintos no son alias.</p>
+'''
+
+[hints]
+en = ["Group by <code>id(obj)</code>: you cannot use the objects themselves as dictionary keys, because lists and dicts are not hashable (and equal objects would collide)."]
+es = ["Agrupa por <code>id(obj)</code>: no puedes usar los propios objetos como claves de diccionario, porque las listas y los dicts no son hashables (y los objetos iguales colisionarían)."]
+
+[explanation]
+en = '''<p>Grouping by <code>id()</code> is safe here because every object stays alive while the dictionary holds it: identities can only be reused after an object dies, which is why you should never store bare <code>id()</code> values and compare them later. <code>copy.deepcopy</code> uses exactly this trick: its <code>memo</code> dictionary is keyed by <code>id()</code> to recognise objects it has already copied.</p>'''
+es = '''<p>Agrupar por <code>id()</code> es seguro aquí porque cada objeto sigue vivo mientras el diccionario lo contiene: una identidad solo puede reutilizarse cuando el objeto muere, y por eso nunca conviene guardar valores de <code>id()</code> sueltos para compararlos después. <code>copy.deepcopy</code> usa exactamente este truco: su diccionario <code>memo</code> va indexado por <code>id()</code> para reconocer los objetos que ya ha copiado.</p>'''

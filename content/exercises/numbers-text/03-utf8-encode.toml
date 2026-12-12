@@ -1,0 +1,98 @@
+level = 3
+
+starter = '''
+def utf8_encode(text):
+    out = bytearray()
+    for ch in text:
+        cp = ord(ch)
+        ...
+    return bytes(out)
+'''
+
+solution = '''
+def utf8_encode(text):
+    out = bytearray()
+    for ch in text:
+        cp = ord(ch)
+        if cp < 0x80:
+            out.append(cp)
+        elif cp < 0x800:
+            out.append(0b11000000 | (cp >> 6))
+            out.append(0b10000000 | (cp & 0x3F))
+        elif cp < 0x10000:
+            out.append(0b11100000 | (cp >> 12))
+            out.append(0b10000000 | ((cp >> 6) & 0x3F))
+            out.append(0b10000000 | (cp & 0x3F))
+        else:
+            out.append(0b11110000 | (cp >> 18))
+            out.append(0b10000000 | ((cp >> 12) & 0x3F))
+            out.append(0b10000000 | ((cp >> 6) & 0x3F))
+            out.append(0b10000000 | (cp & 0x3F))
+    return bytes(out)
+'''
+
+tests = '''
+def test_ascii_is_unchanged():
+    assert utf8_encode("Hello") == b"Hello"
+
+def test_two_bytes():
+    assert utf8_encode("é") == b"\xc3\xa9"
+
+def test_three_bytes():
+    assert utf8_encode("€") == b"\xe2\x82\xac"
+
+def test_four_bytes():
+    assert utf8_encode("🐍") == b"\xf0\x9f\x90\x8d"
+
+def test_matches_python():
+    sample = "año 2026: 3 € · Ωμέγα · 漢字 · 🐍🚀"
+    assert utf8_encode(sample) == sample.encode("utf-8")
+
+def test_boundaries():
+    for cp in (0x7F, 0x80, 0x7FF, 0x800, 0xFFFF, 0x10000, 0x10FFFF):
+        assert utf8_encode(chr(cp)) == chr(cp).encode("utf-8")
+'''
+
+[title]
+en = "Write a UTF-8 encoder"
+es = "Escribe un codificador UTF-8"
+
+[statement]
+en = '''
+<p>Implement <code>utf8_encode(text)</code> without calling <code>str.encode</code>. For each code point <code>cp</code>:</p>
+<table>
+<thead><tr><th>Range</th><th>Bytes</th></tr></thead>
+<tbody>
+<tr><td><code>0x0000–0x007F</code></td><td><code>0xxxxxxx</code></td></tr>
+<tr><td><code>0x0080–0x07FF</code></td><td><code>110xxxxx 10xxxxxx</code></td></tr>
+<tr><td><code>0x0800–0xFFFF</code></td><td><code>1110xxxx 10xxxxxx 10xxxxxx</code></td></tr>
+<tr><td><code>0x10000–0x10FFFF</code></td><td><code>11110xxx 10xxxxxx 10xxxxxx 10xxxxxx</code></td></tr>
+</tbody></table>
+<p>The <code>x</code> are the bits of the code point, from the most significant to the least. (You can ignore surrogates, U+D800–U+DFFF, which cannot be encoded.)</p>
+'''
+es = '''
+<p>Implementa <code>utf8_encode(text)</code> sin llamar a <code>str.encode</code>. Para cada punto de código <code>cp</code>:</p>
+<table>
+<thead><tr><th>Rango</th><th>Bytes</th></tr></thead>
+<tbody>
+<tr><td><code>0x0000–0x007F</code></td><td><code>0xxxxxxx</code></td></tr>
+<tr><td><code>0x0080–0x07FF</code></td><td><code>110xxxxx 10xxxxxx</code></td></tr>
+<tr><td><code>0x0800–0xFFFF</code></td><td><code>1110xxxx 10xxxxxx 10xxxxxx</code></td></tr>
+<tr><td><code>0x10000–0x10FFFF</code></td><td><code>11110xxx 10xxxxxx 10xxxxxx 10xxxxxx</code></td></tr>
+</tbody></table>
+<p>Las <code>x</code> son los bits del punto de código, del más significativo al menos. (Puedes ignorar los sustitutos, U+D800–U+DFFF, que no se pueden codificar.)</p>
+'''
+
+[hints]
+en = [
+  "Each continuation byte carries 6 bits: <code>0b10000000 | (cp &amp; 0x3F)</code> is the last one, <code>0b10000000 | ((cp &gt;&gt; 6) &amp; 0x3F)</code> the one before…",
+  "The first byte carries whatever bits are left: for 2 bytes, <code>cp &gt;&gt; 6</code>; for 3, <code>cp &gt;&gt; 12</code>; for 4, <code>cp &gt;&gt; 18</code>, combined with its prefix using <code>|</code>.",
+]
+es = [
+  "Cada byte de continuación lleva 6 bits: <code>0b10000000 | (cp &amp; 0x3F)</code> es el último, <code>0b10000000 | ((cp &gt;&gt; 6) &amp; 0x3F)</code> el anterior…",
+  "El primer byte lleva los bits que sobren: para 2 bytes, <code>cp &gt;&gt; 6</code>; para 3, <code>cp &gt;&gt; 12</code>; para 4, <code>cp &gt;&gt; 18</code>, combinados con su prefijo mediante <code>|</code>.",
+]
+
+[explanation]
+en = '''<p>The prefixes make UTF-8 self-synchronising: a decoder that lands on a byte starting with <code>10</code> knows it is in the middle of a character and can skip forward to the next start. They also make the encoding ordered: sorting UTF-8 bytes gives the same order as sorting code points. A real encoder must also reject surrogates (Python raises <code>UnicodeEncodeError</code> unless you use the <code>surrogatepass</code> or <code>surrogateescape</code> error handlers).</p>'''
+es = '''<p>Los prefijos hacen que UTF-8 se autosincronice: un decodificador que cae en un byte que empieza por <code>10</code> sabe que está en mitad de un carácter y puede avanzar hasta el siguiente inicio. También hacen que la codificación conserve el orden: ordenar bytes UTF-8 da el mismo orden que ordenar puntos de código. Un codificador real además debe rechazar los sustitutos (Python lanza <code>UnicodeEncodeError</code> salvo que uses los manejadores de error <code>surrogatepass</code> o <code>surrogateescape</code>).</p>'''

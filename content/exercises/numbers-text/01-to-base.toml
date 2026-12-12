@@ -1,0 +1,81 @@
+level = 1
+
+starter = '''
+DIGITS = "0123456789abcdefghijklmnopqrstuvwxyz"
+
+
+def to_base(n, base):
+    ...
+'''
+
+solution = '''
+DIGITS = "0123456789abcdefghijklmnopqrstuvwxyz"
+
+
+def to_base(n, base):
+    if not 2 <= base <= 36:
+        raise ValueError("base must be between 2 and 36")
+    if n == 0:
+        return "0"
+    sign = "-" if n < 0 else ""
+    n = abs(n)
+    digits = []
+    while n:
+        n, r = divmod(n, base)
+        digits.append(DIGITS[r])
+    return sign + "".join(reversed(digits))
+'''
+
+tests = '''
+def test_binary_and_hex():
+    assert to_base(10, 2) == "1010"
+    assert to_base(255, 16) == "ff"
+
+def test_zero_and_negative():
+    assert to_base(0, 7) == "0"
+    assert to_base(-42, 10) == "-42"
+
+def test_round_trip_with_int():
+    for base in (2, 3, 8, 16, 36):
+        for n in (1, 35, 36, 12345, -98765, 2**70):
+            assert int(to_base(n, base), base) == n
+
+def test_big_numbers():
+    assert to_base(2**100, 2) == "1" + "0" * 100
+
+def test_rejects_bad_base():
+    try:
+        to_base(5, 1)
+    except ValueError:
+        pass
+    else:
+        assert False, "base 1 should raise ValueError"
+'''
+
+[title]
+en = "Any base, any size"
+es = "Cualquier base, cualquier tamaño"
+
+[statement]
+en = '''
+<p>Write <code>to_base(n, base)</code>, the inverse of <code>int(text, base)</code>: it returns the representation of the integer <code>n</code> in base <code>base</code> (from 2 to 36) using the digits <code>0-9</code> and then <code>a-z</code>, with a <code>-</code> sign for negative numbers and <code>"0"</code> for zero. Raise <code>ValueError</code> for a base outside 2–36.</p>
+<p>It must work for integers of any size: <code>to_base(2**100, 2)</code> has 101 digits.</p>
+'''
+es = '''
+<p>Escribe <code>to_base(n, base)</code>, la inversa de <code>int(texto, base)</code>: devuelve la representación del entero <code>n</code> en base <code>base</code> (de 2 a 36) usando los dígitos <code>0-9</code> y después <code>a-z</code>, con signo <code>-</code> para los negativos y <code>"0"</code> para el cero. Lanza <code>ValueError</code> si la base está fuera de 2–36.</p>
+<p>Debe funcionar con enteros de cualquier tamaño: <code>to_base(2**100, 2)</code> tiene 101 dígitos.</p>
+'''
+
+[hints]
+en = [
+  "<code>divmod(n, base)</code> gives the quotient and the last digit at once. Repeat until the quotient is zero; the digits come out in reverse order.",
+  "Handle the sign first and work with <code>abs(n)</code>: Python's floor division would give surprising remainders with negative numbers.",
+]
+es = [
+  "<code>divmod(n, base)</code> te da a la vez el cociente y el último dígito. Repite hasta que el cociente sea cero; los dígitos salen en orden inverso.",
+  "Trata el signo primero y trabaja con <code>abs(n)</code>: la división entera de Python daría restos sorprendentes con negativos.",
+]
+
+[explanation]
+en = '''<p>Python's own <code>bin()</code>, <code>oct()</code> and <code>hex()</code> do the same for bases 2, 8 and 16 (with a prefix). The loop is quadratic for enormous numbers, because each <code>divmod</code> on a big integer is linear in its size: that is exactly the reason for the 4,300-digit limit on <code>str(int)</code> conversions explained in the chapter.</p>'''
+es = '''<p>Las funciones <code>bin()</code>, <code>oct()</code> y <code>hex()</code> de Python hacen lo mismo para las bases 2, 8 y 16 (con prefijo). El bucle es cuadrático para números enormes, porque cada <code>divmod</code> sobre un entero grande es lineal en su tamaño: es justo el motivo del límite de 4300 dígitos en las conversiones <code>str(int)</code> que explica el capítulo.</p>'''

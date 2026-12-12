@@ -1,0 +1,71 @@
+level = 2
+
+starter = '''
+from collections import deque
+
+
+def sliding_window(iterable, n):
+    """Yield tuples of n consecutive elements: (0,1,2), (1,2,3), ..."""
+    ...
+'''
+
+solution = '''
+from collections import deque
+
+
+def sliding_window(iterable, n):
+    """Yield tuples of n consecutive elements: (0,1,2), (1,2,3), ..."""
+    window = deque(maxlen=n)
+    for item in iterable:
+        window.append(item)
+        if len(window) == n:
+            yield tuple(window)
+'''
+
+tests = '''
+from itertools import count, islice
+
+def test_windows_of_three():
+    assert list(sliding_window(range(5), 3)) == [(0, 1, 2), (1, 2, 3), (2, 3, 4)]
+
+def test_too_short_gives_nothing():
+    assert list(sliding_window("ab", 3)) == []
+
+def test_window_of_one():
+    assert list(sliding_window("abc", 1)) == [("a",), ("b",), ("c",)]
+
+def test_works_on_infinite_iterators():
+    assert list(islice(sliding_window(count(), 2), 3)) == [(0, 1), (1, 2), (2, 3)]
+
+def test_moving_average():
+    temps = [20, 22, 24, 23, 21]
+    assert [sum(w) / 3 for w in sliding_window(temps, 3)] == [22.0, 23.0, 22.666666666666668]
+'''
+
+[title]
+en = "A sliding window"
+es = "Una ventana deslizante"
+
+[statement]
+en = '''
+<p>Write the generator <code>sliding_window(iterable, n)</code>, which yields tuples with every run of <code>n</code> consecutive elements. It is the basis of moving averages and of many signal-processing algorithms.</p>
+<ul>
+<li>It must work with any iterable, including infinite iterators: you cannot use <code>len()</code> or slices on the input.</li>
+<li>If there are fewer than <code>n</code> elements, it yields nothing.</li>
+</ul>
+'''
+es = '''
+<p>Escribe el generador <code>sliding_window(iterable, n)</code>, que produce tuplas con cada tramo de <code>n</code> elementos consecutivos. Es la base de las medias móviles y de muchos algoritmos de tratamiento de señales.</p>
+<ul>
+<li>Debe funcionar con cualquier iterable, incluidos iteradores infinitos: no puedes usar <code>len()</code> ni rebanadas sobre la entrada.</li>
+<li>Si hay menos de <code>n</code> elementos, no produce nada.</li>
+</ul>
+'''
+
+[hints]
+en = ["A <code>deque(maxlen=n)</code> drops the oldest element by itself when you <code>append</code> to a full one. Yield <code>tuple(window)</code> once it is full."]
+es = ["Un <code>deque(maxlen=n)</code> descarta solo el elemento más antiguo cuando haces <code>append</code> estando lleno. Produce <code>tuple(window)</code> en cuanto esté lleno."]
+
+[explanation]
+en = '''<p>The deque keeps exactly the last <code>n</code> elements, so memory does not depend on the length of the input, and each step costs one append (constant) plus building a tuple of <code>n</code> elements. Yielding a <em>copy</em> (the tuple) matters: if you yielded the deque itself, every window received by the caller would change as the generator advanced. Since 3.12 the <code>itertools</code> documentation includes this same recipe, and <code>pairwise</code> covers the case <code>n = 2</code>.</p>'''
+es = '''<p>El deque guarda exactamente los últimos <code>n</code> elementos, así que la memoria no depende de la longitud de la entrada, y cada paso cuesta un append (constante) más construir una tupla de <code>n</code> elementos. Producir una <em>copia</em> (la tupla) importa: si produjeras el propio deque, cada ventana recibida por quien llama cambiaría al avanzar el generador. La documentación de <code>itertools</code> incluye esta misma receta, y <code>pairwise</code> cubre el caso <code>n = 2</code>.</p>'''

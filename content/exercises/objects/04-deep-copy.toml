@@ -1,0 +1,103 @@
+level = 3
+
+starter = '''
+def deep_copy(obj, memo=None):
+    """Copy lists, dicts, tuples and sets recursively; share everything else."""
+    ...
+'''
+
+solution = '''
+def deep_copy(obj, memo=None):
+    """Copy lists, dicts, tuples and sets recursively; share everything else."""
+    if memo is None:
+        memo = {}
+    if id(obj) in memo:
+        return memo[id(obj)]
+    if isinstance(obj, list):
+        result = []
+        memo[id(obj)] = result          # register before recursing: cycles
+        result.extend(deep_copy(x, memo) for x in obj)
+    elif isinstance(obj, dict):
+        result = {}
+        memo[id(obj)] = result
+        for key, value in obj.items():
+            result[deep_copy(key, memo)] = deep_copy(value, memo)
+    elif isinstance(obj, tuple):
+        result = tuple(deep_copy(x, memo) for x in obj)
+        memo[id(obj)] = result
+    elif isinstance(obj, set):
+        result = {deep_copy(x, memo) for x in obj}
+        memo[id(obj)] = result
+    else:
+        return obj                      # immutable leaves can be shared
+    return result
+'''
+
+tests = '''
+def test_equal_but_independent():
+    original = {"a": [1, 2], "b": ({"c": [3]},)}
+    copied = deep_copy(original)
+    assert copied == original
+    copied["b"][0]["c"].append(4)
+    assert original == {"a": [1, 2], "b": ({"c": [3]},)}
+
+def test_containers_are_new_objects():
+    original = [[1], {"k": [2]}]
+    copied = deep_copy(original)
+    assert copied is not original
+    assert copied[0] is not original[0]
+    assert copied[1]["k"] is not original[1]["k"]
+
+def test_leaves_are_shared():
+    text = "hello"
+    assert deep_copy([text])[0] is text
+
+def test_sets_are_copied():
+    original = {"tags": {1, 2}}
+    copied = deep_copy(original)
+    copied["tags"].add(3)
+    assert original["tags"] == {1, 2}
+
+def test_shared_references_stay_shared():
+    inner = [0]
+    copied = deep_copy([inner, inner])
+    assert copied[0] is copied[1]
+    assert copied[0] is not inner
+
+def test_cycles_do_not_loop_forever():
+    a = [1]
+    a.append(a)
+    b = deep_copy(a)
+    assert b[1] is b
+    assert b is not a
+'''
+
+[title]
+en = "Your own deepcopy"
+es = "Tu propio deepcopy"
+
+[statement]
+en = '''
+<p>Write <code>deep_copy(obj)</code>, a simplified version of <code>copy.deepcopy</code> (do not use the <code>copy</code> module). It must copy <code>list</code>, <code>dict</code>, <code>tuple</code> and <code>set</code> recursively and return any other object as it is (numbers, strings and other immutable objects can be shared).</p>
+<p>Two harder requirements, as in the real one: if the same object appears twice in the original, the copy must contain one new object twice (not two different copies), and a structure that contains itself must not make your function recurse forever.</p>
+'''
+es = '''
+<p>Escribe <code>deep_copy(obj)</code>, una versión simplificada de <code>copy.deepcopy</code> (sin usar el módulo <code>copy</code>). Debe copiar <code>list</code>, <code>dict</code>, <code>tuple</code> y <code>set</code> de forma recursiva y devolver cualquier otro objeto tal cual (los números, las cadenas y demás objetos inmutables se pueden compartir).</p>
+<p>Dos requisitos más difíciles, como en el de verdad: si un mismo objeto aparece dos veces en el original, la copia debe contener un único objeto nuevo dos veces (no dos copias distintas), y una estructura que se contiene a sí misma no debe hacer que tu función entre en una recursión infinita.</p>
+'''
+
+[hints]
+en = [
+  "Start without the two hard requirements: a recursive function with one branch per container type.",
+  "For sharing and cycles, keep a dictionary <code>memo</code> from <code>id(original)</code> to its copy and pass it down in every recursive call. Check it first.",
+  "Cycles need the new container to be in <code>memo</code> <em>before</em> you copy its contents. That works for lists and dicts because you can create them empty and fill them later.",
+]
+es = [
+  "Empieza sin los dos requisitos difíciles: una función recursiva con una rama por tipo de contenedor.",
+  "Para lo compartido y los ciclos, lleva un diccionario <code>memo</code> de <code>id(original)</code> a su copia y pásalo en cada llamada recursiva. Consúltalo lo primero.",
+  "Los ciclos exigen que el contenedor nuevo esté en <code>memo</code> <em>antes</em> de copiar su contenido. Eso funciona con listas y dicts porque puedes crearlos vacíos y rellenarlos después.",
+]
+
+[explanation]
+en = '''<p>The order inside the list branch is the key: create the empty list, register it in <code>memo</code>, and only then copy the elements. When the recursion meets the list again, it finds the copy that is already being built. Tuples cannot be built empty and filled later, so a tuple that contains itself through a list needs extra work: the real <code>deepcopy</code> handles it by checking <code>memo</code> again after copying the elements. The real module also lets classes customise the process with <code>__deepcopy__</code> and keeps every copied object alive in <code>memo</code> so that their identities are never reused while it works.</p>'''
+es = '''<p>El orden dentro de la rama de listas es la clave: crear la lista vacía, registrarla en <code>memo</code> y solo entonces copiar los elementos. Cuando la recursión vuelve a encontrarse la lista, encuentra la copia que ya se está construyendo. Las tuplas no se pueden crear vacías y rellenar después, así que una tupla que se contiene a sí misma a través de una lista necesita trabajo extra: el <code>deepcopy</code> real lo resuelve consultando de nuevo <code>memo</code> tras copiar los elementos. El módulo real también deja que las clases personalicen el proceso con <code>__deepcopy__</code> y mantiene vivos en <code>memo</code> todos los objetos copiados para que sus identidades no se reutilicen mientras trabaja.</p>'''

@@ -1,0 +1,75 @@
+level = 1
+
+starter = '''
+def parse_port(text):
+    """Return the port number in text, or raise ValueError."""
+    return int(text)
+'''
+
+solution = '''
+def parse_port(text):
+    """Return the port number in text, or raise ValueError."""
+    try:
+        port = int(text)
+    except ValueError as error:
+        raise ValueError(f"not a number: {text!r}") from error
+    if not 1 <= port <= 65535:
+        raise ValueError(f"port out of range: {port}")
+    return port
+'''
+
+tests = '''
+def raised(func, *args):
+    try:
+        func(*args)
+    except Exception as error:
+        return error
+    return None
+
+def test_valid_ports():
+    assert [parse_port("80"), parse_port(" 8080 "), parse_port("65535")] == [80, 8080, 65535]
+
+def test_not_a_number_message():
+    error = raised(parse_port, "http")
+    assert type(error) is ValueError and str(error) == "not a number: 'http'"
+
+def test_keeps_the_original_as_cause():
+    error = raised(parse_port, "http")
+    assert isinstance(error.__cause__, ValueError)
+    assert "invalid literal" in str(error.__cause__)
+
+def test_out_of_range():
+    assert str(raised(parse_port, "0")) == "port out of range: 0"
+    assert str(raised(parse_port, "70000")) == "port out of range: 70000"
+    assert raised(parse_port, "70000").__cause__ is None
+'''
+
+[title]
+en = "Clear errors for a port number"
+es = "Errores claros para un número de puerto"
+
+[statement]
+en = '''
+<p><code>parse_port(text)</code> converts a string into a TCP port number. Improve its errors:</p>
+<ul>
+<li>If the text is not an integer, raise <code>ValueError("not a number: 'http'")</code> (with the <code>repr</code> of the text), chained to the original exception of <code>int()</code> so that it appears as the cause.</li>
+<li>If it is a number outside 1–65535, raise <code>ValueError("port out of range: 70000")</code>, with no cause.</li>
+<li>Spaces around the number are allowed, as <code>int()</code> already does.</li>
+</ul>
+'''
+es = '''
+<p><code>parse_port(text)</code> convierte una cadena en un número de puerto TCP. Mejora sus errores:</p>
+<ul>
+<li>Si el texto no es un entero, lanza <code>ValueError("not a number: 'http'")</code> (con el <code>repr</code> del texto), encadenada a la excepción original de <code>int()</code> para que aparezca como causa.</li>
+<li>Si es un número fuera de 1–65535, lanza <code>ValueError("port out of range: 70000")</code>, sin causa.</li>
+<li>Se admiten espacios alrededor del número, como ya hace <code>int()</code>.</li>
+</ul>
+'''
+
+[hints]
+en = ["Keep the <code>try</code> around <code>int(text)</code> only, and use <code>raise … from error</code>. The range check goes after the <code>try</code>, where no exception is being handled."]
+es = ["Deja el <code>try</code> solo alrededor de <code>int(text)</code> y usa <code>raise … from error</code>. La comprobación del rango va después del <code>try</code>, donde no se está tratando ninguna excepción."]
+
+[explanation]
+en = '''<p>Placing the range check outside the <code>except</code> matters: if you raised the range error inside the handler, it would get the <code>int()</code> error as its implicit <code>__context__</code>, which is false. The <code>else</code> clause of <code>try</code> would also be a good place for it. In real code you might define <code>class PortError(ValueError)</code>, so that callers can catch it specifically while old code that catches <code>ValueError</code> keeps working.</p>'''
+es = '''<p>Poner la comprobación del rango fuera del <code>except</code> importa: si lanzaras el error de rango dentro del manejador, recibiría el error de <code>int()</code> como <code>__context__</code> implícito, lo cual es falso. La cláusula <code>else</code> del <code>try</code> también sería un buen sitio. En código real podrías definir <code>class PortError(ValueError)</code>, para que quien llama pueda capturarla en concreto y el código antiguo que captura <code>ValueError</code> siga funcionando.</p>'''

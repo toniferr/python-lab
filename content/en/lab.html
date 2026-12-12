@@ -1,0 +1,25 @@
+<!--meta {"title": "The Lab", "dek": "A real CPython 3.14 running in your browser. Write a program, run it, and look at it through the compiler's eyes: tokens, syntax tree, symbol table, bytecode and the specialised instructions of the adaptive interpreter."} -->
+<h2>What you are looking at</h2>
+
+<p>When you press <kbd>Run</kbd>, the code is sent to a Web Worker where <a href="https://pyodide.org/">Pyodide</a> runs: the very same CPython interpreter you would install on your computer, compiled to WebAssembly. Your program is not translated or simulated: it is compiled and executed by CPython, with its standard library. If it gets stuck in a loop, <kbd>Stop</kbd> discards that worker and starts a clean one.</p>
+
+<p>The other tabs show what CPython does <em>before</em> executing anything, using the same modules it gives you to inspect it:</p>
+
+<dl class="terms">
+  <dt>Tokens: <code>tokenize</code></dt>
+  <dd>The first pass reads characters and produces tokens. This is where indentation stops being whitespace and becomes structure: <code>INDENT</code> and <code>DEDENT</code> tokens play the role that braces play in other languages.</dd>
+  <dt>AST: <code>ast</code></dt>
+  <dd>The PEG parser checks the grammar and builds the abstract syntax tree. A <code>SyntaxError</code> is born here. The tree no longer remembers parentheses or comments: only structure.</dd>
+  <dt>Symbols: <code>symtable</code></dt>
+  <dd>Before generating code, the compiler decides the scope of every name. This decision is static: it explains why a variable assigned anywhere in a function is local to all of it, and why <code>UnboundLocalError</code> exists.</dd>
+  <dt>Bytecode: <code>dis</code></dt>
+  <dd>The compiler emits instructions for a stack machine, grouped into code objects (one per module, function, class, lambda or generator). Point at an instruction to see which part of the source produced it.</dd>
+  <dt>Specialised: <code>dis(adaptive=True)</code></dt>
+  <dd>Since Python 3.11, the interpreter observes the types that actually flow through each instruction and replaces it, while the program runs, with a specialised version: <code>BINARY_OP</code> becomes <code>BINARY_OP_ADD_INT</code> if it only ever adds integers. Write a loop that calls a function many times and compare.</dd>
+</dl>
+
+<p>Chapter 0, <a href="@ch:execution">How Python runs your code</a>, tells the whole story calmly, one stage at a time.</p>
+
+<h2>Keyboard</h2>
+
+<p><kbd>Ctrl</kbd>+<kbd>Enter</kbd> runs; <kbd>Tab</kbd> and <kbd>Shift</kbd>+<kbd>Tab</kbd> indent and dedent; <kbd>Ctrl</kbd>+<kbd>/</kbd> comments lines; <kbd>Esc</kbd> leaves the editor (then <kbd>Tab</kbd> moves on). <em>Copy link</em> puts your program in the URL, ready to share.</p>

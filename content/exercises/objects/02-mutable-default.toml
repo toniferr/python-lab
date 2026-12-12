@@ -1,0 +1,62 @@
+level = 1
+
+starter = '''
+def add_tag(tag, tags=[]):
+    tags.append(tag)
+    return tags
+'''
+
+solution = '''
+def add_tag(tag, tags=None):
+    if tags is None:
+        tags = []
+    tags.append(tag)
+    return tags
+'''
+
+tests = '''
+def test_fresh_list_each_time():
+    assert add_tag("a") == ["a"]
+    assert add_tag("b") == ["b"]
+
+def test_uses_the_list_it_is_given():
+    mine = ["x"]
+    result = add_tag("y", mine)
+    assert result is mine
+    assert mine == ["x", "y"]
+
+def test_default_is_not_shared():
+    first = add_tag("one")
+    first.append("extra")
+    assert add_tag("two") == ["two"]
+
+def test_empty_list_argument_is_respected():
+    empty = []
+    assert add_tag("z", empty) is empty
+'''
+
+[title]
+en = "The default that remembers"
+es = "El valor por defecto que recuerda"
+
+[statement]
+en = '''
+<p><code>add_tag(tag, tags)</code> appends <code>tag</code> to the list <code>tags</code> and returns it. If no list is given, it must start a <strong>new</strong> empty list on each call. The current version shares one list between all calls that use the default: fix it without changing how it is called.</p>
+'''
+es = '''
+<p><code>add_tag(tag, tags)</code> añade <code>tag</code> a la lista <code>tags</code> y la devuelve. Si no se le pasa ninguna lista, debe empezar una lista vacía <strong>nueva</strong> en cada llamada. La versión actual comparte una misma lista entre todas las llamadas que usan el valor por defecto: corrígela sin cambiar cómo se llama.</p>
+'''
+
+[hints]
+en = [
+  "Default values are evaluated once, when <code>def</code> runs, and stored in <code>add_tag.__defaults__</code>.",
+  "Use <code>None</code> as the default and create the list inside the function. Careful: test with <code>is None</code>, not with <code>if not tags</code> (an empty list passed by the caller must be used, not replaced).",
+]
+es = [
+  "Los valores por defecto se evalúan una vez, cuando se ejecuta <code>def</code>, y se guardan en <code>add_tag.__defaults__</code>.",
+  "Usa <code>None</code> como valor por defecto y crea la lista dentro de la función. Ojo: compara con <code>is None</code>, no con <code>if not tags</code> (una lista vacía que pase quien llama debe usarse, no sustituirse).",
+]
+
+[explanation]
+en = '''<p><code>None</code> works as a <em>sentinel</em>: a value that means “not given”. The last test explains why <code>if not tags:</code> is wrong: an empty list is falsy, so the function would replace the caller's list with a new one and the caller would never see the tag. When <code>None</code> is itself a valid argument, the idiom is a private sentinel: <code>_MISSING = object()</code> and <code>tags=_MISSING</code>, compared with <code>is</code>.</p>'''
+es = '''<p><code>None</code> funciona como <em>centinela</em>: un valor que significa «no me lo han dado». El último test explica por qué <code>if not tags:</code> es incorrecto: una lista vacía es falsa, así que la función cambiaría la lista de quien llama por otra nueva y ese llamante nunca vería la etiqueta. Cuando <code>None</code> es en sí un argumento válido, el idioma es un centinela privado: <code>_MISSING = object()</code> y <code>tags=_MISSING</code>, comparado con <code>is</code>.</p>'''

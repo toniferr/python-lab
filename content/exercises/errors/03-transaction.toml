@@ -1,0 +1,92 @@
+level = 2
+
+starter = '''
+from contextlib import contextmanager
+
+
+@contextmanager
+def transaction(store):
+    ...
+'''
+
+solution = '''
+from contextlib import contextmanager
+
+
+@contextmanager
+def transaction(store):
+    snapshot = dict(store)
+    try:
+        yield store
+    except BaseException:
+        store.clear()
+        store.update(snapshot)
+        raise
+'''
+
+tests = '''
+def test_commits_on_success():
+    accounts = {"ana": 100, "ben": 50}
+    with transaction(accounts) as acc:
+        acc["ana"] -= 30
+        acc["ben"] += 30
+    assert accounts == {"ana": 70, "ben": 80}
+
+def test_rolls_back_on_error():
+    accounts = {"ana": 100, "ben": 50}
+    try:
+        with transaction(accounts):
+            accounts["ana"] -= 300
+            accounts["eve"] = 1
+            raise ValueError("insufficient funds")
+    except ValueError as error:
+        assert str(error) == "insufficient funds"
+    assert accounts == {"ana": 100, "ben": 50}
+
+def test_keeps_the_same_dict_object():
+    accounts = {"a": 1}
+    before = accounts
+    try:
+        with transaction(accounts):
+            accounts.pop("a")
+            raise RuntimeError
+    except RuntimeError:
+        pass
+    assert accounts is before and accounts == {"a": 1}
+
+def test_error_is_not_swallowed():
+    try:
+        with transaction({}):
+            raise KeyError("k")
+    except KeyError:
+        return
+    assert False, "the exception should propagate"
+'''
+
+[title]
+en = "A transaction with rollback"
+es = "Una transacción con rollback"
+
+[statement]
+en = '''
+<p>Write, with <code>@contextmanager</code>, the context manager <code>transaction(store)</code> for a dict: the changes made inside the <code>with</code> block are kept if the block ends normally, but if it raises an exception, the dict goes back to the exact state it had at the start, and the exception continues.</p>
+<p>The dict must be restored <em>in place</em> (other parts of the program hold references to it), and <code>as</code> binds the same dict.</p>
+'''
+es = '''
+<p>Escribe, con <code>@contextmanager</code>, el gestor de contexto <code>transaction(store)</code> para un dict: los cambios hechos dentro del bloque <code>with</code> se conservan si el bloque termina con normalidad, pero si lanza una excepción, el dict vuelve al estado exacto que tenía al principio, y la excepción sigue su curso.</p>
+<p>El dict debe restaurarse <em>en el sitio</em> (otras partes del programa tienen referencias a él), y <code>as</code> enlaza el mismo dict.</p>
+'''
+
+[hints]
+en = [
+  "Take a copy before the <code>yield</code>. An exception in the body of the <code>with</code> is raised at the <code>yield</code>, so you can catch it there with <code>try/except</code>.",
+  "To restore in place: <code>store.clear()</code> and then <code>store.update(snapshot)</code>. Finish the handler with a bare <code>raise</code>.",
+]
+es = [
+  "Haz una copia antes del <code>yield</code>. Una excepción en el cuerpo del <code>with</code> se lanza en el <code>yield</code>, así que puedes capturarla ahí con <code>try/except</code>.",
+  "Para restaurar en el sitio: <code>store.clear()</code> y luego <code>store.update(snapshot)</code>. Termina el manejador con un <code>raise</code> a secas.",
+]
+
+[explanation]
+en = '''<p>Catching <code>BaseException</code> here is right, unlike in ordinary code, because the handler re-raises: even a <kbd>Ctrl</kbd>+<kbd>C</kbd> halfway through a transfer must leave the data consistent. If you forget the <code>raise</code>, <code>@contextmanager</code> treats the exception as handled and suppresses it. The copy is shallow: if the values were mutable (lists, dicts) and the body mutated them, you would need <code>copy.deepcopy</code>. Databases do the same with a journal of changes instead of a full copy.</p>'''
+es = '''<p>Capturar <code>BaseException</code> aquí es correcto, a diferencia del código corriente, porque el manejador relanza: incluso un <kbd>Ctrl</kbd>+<kbd>C</kbd> a mitad de una transferencia debe dejar los datos coherentes. Si olvidas el <code>raise</code>, <code>@contextmanager</code> da la excepción por tratada y la suprime. La copia es superficial: si los valores fueran mutables (listas, dicts) y el cuerpo los mutara, necesitarías <code>copy.deepcopy</code>. Las bases de datos hacen lo mismo con un diario de cambios en vez de una copia completa.</p>'''

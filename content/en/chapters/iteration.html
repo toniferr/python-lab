@@ -1,0 +1,222 @@
+<!--meta {
+  "slug": "iterators-and-generators",
+  "title": "Iterators and generators",
+  "headline": "One protocol behind every loop",
+  "dek": "A for loop, a comprehension, unpacking, sum() and the in operator all rely on the same two-method protocol. Generators are the easiest way to implement it: functions whose frame can be paused and resumed.",
+  "goals": [
+    "The difference between an <em>iterable</em> and an <em>iterator</em>, and the protocol <code>__iter__</code> / <code>__next__</code> / <code>StopIteration</code>.",
+    "What a <code>for</code> loop compiles to: <code>GET_ITER</code> and <code>FOR_ITER</code>.",
+    "Generators as suspended frames: <code>yield</code>, <code>RETURN_GENERATOR</code>, <code>YIELD_VALUE</code>, and why they are lazy.",
+    "Delegation with <code>yield from</code>, two-way communication with <code>send</code>, and the toolbox of <code>itertools</code>."
+  ]
+} -->
+
+<p>Python has a single idea of “something you can go through one element at a time”, and almost every construct that consumes a sequence uses it: <code>for</code>, comprehensions, <code>a, b = pair</code>, <code>list(x)</code>, <code>sum</code>, <code>max</code>, <code>"".join</code>, <code>x in y</code> for objects without <code>__contains__</code>… Understanding that protocol lets you write objects that work with all of them, and process data far larger than memory.</p>
+
+<h2 id="protocol">Iterables and iterators</h2>
+
+<p>An <strong>iterable</strong> is any object that can produce an iterator: it has an <code>__iter__</code> method (or, as a legacy fallback, a <code>__getitem__</code> that accepts 0, 1, 2…). An <strong>iterator</strong> is the object that keeps the position: its <code>__next__</code> returns the next element, or raises <code>StopIteration</code> when there are no more. The built-ins <code>iter(x)</code> and <code>next(it)</code> call those methods:</p>
+
+<pre class="pycon" title="The protocol, by hand.">
+>>> word = "abc"
+>>> it = iter(word)
+>>> it
+>>> next(it), next(it), next(it)
+>>> next(it)
+>>> iter(it) is it
+</pre>
+
+<p>The last line shows a rule of the protocol: an iterator is itself iterable, and its <code>__iter__</code> returns <code>self</code>. That is why you can write <code>for line in file</code> (a file is its own iterator) and also <code>for ch in iter(word)</code>. A list, a string or a dict, on the other hand, are iterables but not iterators: each call to <code>iter</code> gives a <em>new</em> iterator that starts from the beginning, so you can go through them as many times as you like.</p>
+
+<aside class="pitfall"><p>An iterator can only be consumed once. Code that receives an argument, checks it with <code>if x in items</code> and then loops over <code>items</code> works with a list but silently misses elements with a generator or a file: the first pass has already used them up. If a function needs to go through its input twice, convert it at the start with <code>items = list(items)</code>, or document that it requires a container.</p></aside>
+
+<h2 id="for">What a <code>for</code> loop does</h2>
+
+<p>A <code>for</code> loop is the protocol plus exception handling. This is, in essence, what <code>for x in items: body</code> means:</p>
+
+<pre class="py" title="The for loop, desugared.">
+_it = iter(items)
+while True:
+    try:
+        x = next(_it)
+    except StopIteration:
+        break
+    body(x)
+</pre>
+
+<p>The compiler does not generate that <code>try</code>, though. It has two instructions designed for the job:</p>
+
+<pre class="dis" title="A for loop in bytecode." fn="total">
+def total(items):
+    s = 0
+    for x in items:
+        s += x
+    return s
+</pre>
+
+<p><code>GET_ITER</code> calls <code>iter()</code> on the object once and leaves the iterator on the value stack. <code>FOR_ITER</code> calls its <code>__next__</code>: if there is an element, it pushes it and execution continues with <code>STORE_FAST x</code> and the body; when the iterator is exhausted, it jumps to the end of the loop (<code>L2</code>) without raising any exception at all. Built-in iterators signal the end with a <code>NULL</code> return at the C level, so <code>StopIteration</code> is only created when Python code raises it. At the end, <code>END_FOR</code> and <code>POP_ITER</code> clean up the stack. <code>JUMP_BACKWARD</code> closes the loop; it is also where the interpreter checks for signals such as <kbd>Ctrl</kbd>+<kbd>C</kbd>, so even an infinite loop can be interrupted.</p>
+
+<aside class="hood"><p>The specialising interpreter of chapter 0 also adapts <code>FOR_ITER</code>: after a few iterations it becomes <code>FOR_ITER_LIST</code>, <code>FOR_ITER_TUPLE</code>, <code>FOR_ITER_RANGE</code> or <code>FOR_ITER_GEN</code>, which read the next element directly from the list, step the range counter, or jump into the generator's frame, without the generic call to <code>__next__</code>. You can see it in the Specialized tab of the Lab.</p></aside>
+
+<h2 id="iterator-class">Writing an iterator class</h2>
+
+<p>Any class can take part in the protocol. Here is an iterator that counts down:</p>
+
+<pre class="pycon" title="An iterator implemented by hand." data-fresh>
+>>> class Countdown:
+...     def __init__(self, start):
+...         self.current = start
+...     def __iter__(self):
+...         return self
+...     def __next__(self):
+...         if self.current <= 0:
+...             raise StopIteration
+...         self.current -= 1
+...         return self.current + 1
+...
+>>> c = Countdown(3)
+>>> list(c)
+>>> list(c)
+</pre>
+
+<p>It works, but the second <code>list(c)</code> is empty, because <code>Countdown</code> is an iterator and its state is spent. If you want an object that can be iterated many times, like a list, its <code>__iter__</code> should return a <em>fresh</em> iterator on each call instead of <code>self</code>. The easiest way to build that fresh iterator is a generator, which is the subject of the rest of the chapter (and of the first exercise).</p>
+
+<h2 id="generators">Generators: functions that pause</h2>
+
+<p>A function whose body contains <code>yield</code> is a <strong>generator function</strong>. Calling it does not run any of its code: it returns a <em>generator</em> object, which is an iterator. Each <code>next()</code> runs the body until the next <code>yield</code>, hands out the value, and freezes the function exactly there, with its local variables intact, until the next <code>next()</code>. When the body returns, the generator raises <code>StopIteration</code> on its own.</p>
+
+<pre class="pycon" title="A generator is a frame that waits." data-fresh>
+>>> import inspect
+>>> def countdown(n):
+...     while n > 0:
+...         yield n
+...         n -= 1
+...
+>>> gen = countdown(3)
+>>> inspect.getgeneratorstate(gen)
+>>> next(gen)
+>>> inspect.getgeneratorstate(gen), gen.gi_frame.f_locals
+>>> list(gen)
+>>> inspect.getgeneratorstate(gen)
+</pre>
+
+<p>The bytecode shows how that pause works:</p>
+
+<pre class="dis" title="A generator function in bytecode." fn="countdown">
+def countdown(n):
+    while n > 0:
+        yield n
+        n -= 1
+</pre>
+
+<ul>
+  <li><code>RETURN_GENERATOR</code> is the first instruction. It creates the generator object, moves the frame into it (the frame now lives inside the generator, not on the call stack) and returns the generator to the caller. That is why calling <code>countdown(3)</code> runs none of the body.</li>
+  <li><code>YIELD_VALUE</code> takes the value from the top of the stack and returns it to whoever called <code>next()</code>, saving the position of the next instruction. The following <code>RESUME</code> is where execution picks up on the next <code>next()</code>; the value it finds on the stack is what was sent in (<code>None</code> for a plain <code>next()</code>), and <code>POP_TOP</code> discards it because this code does not use it.</li>
+  <li>The exception table at the end protects the whole body: if a <code>StopIteration</code> escapes from inside the generator (for example, from a careless <code>next()</code> on an exhausted iterator), <code>INTRINSIC_STOPITERATION_ERROR</code> turns it into a <code>RuntimeError</code>. Otherwise the loop consuming the generator would interpret it as a normal end and silently lose data (<abbr>PEP</abbr> 479).</li>
+</ul>
+
+<p>A <strong>generator expression</strong>, <code>(f(x) for x in items if cond(x))</code>, is the same thing without the <code>def</code>: a comprehension in parentheses that produces a generator instead of a list. When it is the only argument of a call, the parentheses of the call are enough: <code>sum(x * x for x in data)</code>.</p>
+
+<h2 id="lazy">Laziness</h2>
+
+<p>A generator computes each element only when it is asked for, and does not store the ones it has already given. That has two consequences: memory does not depend on the number of elements, and you can describe sequences that have no end.</p>
+
+<pre class="py" data-run title="A list holds every element; a generator holds only its frame.">
+import sys
+
+squares_list = [n * n for n in range(1_000_000)]
+squares_gen = (n * n for n in range(1_000_000))
+
+print(sys.getsizeof(squares_list), "bytes: the list (only its array of references)")
+print(sys.getsizeof(squares_gen), "bytes: the generator")
+print(sum(squares_gen))
+print(sum(squares_gen), "<- second pass: the generator is already exhausted")
+</pre>
+
+<p>Chained generators form a <em>pipeline</em> in which each element travels through all the stages before the next one is read. Nothing happens until something at the end pulls the data:</p>
+
+<pre class="py" data-run title="A lazy pipeline over the lines of a log.">
+import io
+
+log = io.StringIO("""\
+10:01 INFO start
+10:02 ERROR disk full
+10:02 INFO retry
+10:03 ERROR disk full
+10:05 ERROR timeout
+""")
+
+lines = (line.rstrip("\n") for line in log)
+errors = (line for line in lines if " ERROR " in line)
+messages = (line.split(" ERROR ", 1)[1] for line in errors)
+
+print(messages)               # nothing has been read yet
+for message in messages:      # now each line flows through the three stages
+    print(message)
+</pre>
+
+<p>With a real file of several gigabytes, the same code would use a few kilobytes of memory, because only one line is alive at a time.</p>
+
+<aside class="note"><p>Laziness also means <em>delayed</em> errors and <em>delayed</em> reads. A generator that reads a file only opens it when the first element is requested, and if the data changes between its creation and its consumption, you see the new data. When a value must be computed at a precise moment, materialise it with <code>list()</code>.</p></aside>
+
+<h2 id="yield-from">Delegation with <code>yield from</code></h2>
+
+<p><code>yield from iterable</code> hands out every element of another iterable, as if the loop <code>for x in iterable: yield x</code> were written there. It is the natural way to write recursive generators:</p>
+
+<pre class="pycon" title="Walking a tree with a recursive generator." data-fresh>
+>>> def walk(tree, depth=0):
+...     name, children = tree
+...     yield "  " * depth + name
+...     for child in children:
+...         yield from walk(child, depth + 1)
+...
+>>> tree = ("src", [("py", [("labkit.py", [])]), ("js", [("core.js", []), ("lab.js", [])])])
+>>> print("\n".join(walk(tree)))
+</pre>
+
+<p>But <code>yield from</code> does more than that loop: it connects the outer caller directly with the inner generator, so that <code>send()</code>, <code>throw()</code> and <code>close()</code> reach it too, and its <code>return</code> value becomes the value of the <code>yield from</code> expression. In bytecode it is a small loop of <code>SEND</code> and <code>YIELD_VALUE</code>.</p>
+
+<h2 id="send">Two-way generators: <code>send</code></h2>
+
+<p><code>yield</code> is an expression: its value is whatever the caller passes with <code>gen.send(value)</code>. That turns a generator into a small machine with state that receives data and answers each time:</p>
+
+<pre class="pycon" title="A running average that receives values with send." data-fresh>
+>>> def averager():
+...     total = count = 0
+...     average = None
+...     while True:
+...         value = yield average
+...         total += value
+...         count += 1
+...         average = total / count
+...
+>>> avg = averager()
+>>> next(avg)
+>>> avg.send(10), avg.send(20), avg.send(60)
+>>> avg.close()
+</pre>
+
+<p>The first <code>next()</code> (“priming”) advances the generator to the first <code>yield</code>, which is where it can receive something. <code>close()</code> raises <code>GeneratorExit</code> at the paused <code>yield</code>, so that any <code>finally</code> or <code>with</code> inside the generator runs its cleanup. This mechanism, generators that are paused and resumed from outside, is the historical root of <code>async</code>/<code>await</code>: a coroutine is, internally, a close relative of a generator.</p>
+
+<h2 id="itertools">The <code>itertools</code> toolbox</h2>
+
+<p>The <code>itertools</code> module offers fast building blocks, implemented in C, that combine iterators without materialising them:</p>
+
+<pre class="pycon" title="Some essential itertools." data-fresh>
+>>> from itertools import count, islice, chain, pairwise, batched, accumulate, groupby
+>>> list(islice(count(10, 5), 4))
+>>> list(chain("ab", [1, 2]))
+>>> list(pairwise([1, 4, 9, 16]))
+>>> list(batched(range(7), 3))
+>>> list(accumulate([3, 1, 4, 1, 5]))
+>>> [(key, len(list(group))) for key, group in groupby("aaabccdd")]
+</pre>
+
+<ul>
+  <li><code>count</code>, <code>cycle</code> and <code>repeat</code> are infinite: combine them with <code>islice</code>, <code>zip</code> or a <code>break</code>.</li>
+  <li><code>groupby</code> only groups <em>consecutive</em> equal keys: sort the data by the same key first if you want global groups.</li>
+  <li><code>tee</code> splits one iterator into several, but it has to store the elements that one copy has seen and the others have not.</li>
+  <li><code>product</code>, <code>permutations</code> and <code>combinations</code> generate combinatorics lazily.</li>
+</ul>
+
+<p>The built-ins <code>zip</code>, <code>map</code>, <code>filter</code>, <code>enumerate</code> and <code>reversed</code> are lazy too. And <code>zip(a, b, strict=True)</code> raises <code>ValueError</code> if the lengths differ, instead of silently cutting at the shortest.</p>

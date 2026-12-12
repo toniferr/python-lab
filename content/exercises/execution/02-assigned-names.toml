@@ -1,0 +1,76 @@
+level = 2
+
+starter = '''
+import ast
+
+
+def assigned_names(source):
+    tree = ast.parse(source)
+    ...
+'''
+
+solution = '''
+import ast
+
+DEFINITIONS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
+
+
+def assigned_names(source):
+    tree = ast.parse(source)
+    names = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
+            names.add(node.id)
+        elif isinstance(node, DEFINITIONS):
+            names.add(node.name)
+    return sorted(names)
+'''
+
+tests = '''
+def test_assignments():
+    assert assigned_names("x = 1\ny = x + 2\n") == ["x", "y"]
+
+def test_loops_and_unpacking():
+    assert assigned_names("for i, (a, b) in data:\n    pass\n") == ["a", "b", "i"]
+
+def test_definitions():
+    src = "def f(n):\n    total = n\n    return total\nclass Point:\n    pass\n"
+    assert assigned_names(src) == ["Point", "f", "total"]
+
+def test_reads_and_attributes_do_not_count():
+    assert assigned_names("print(x)\nobj.attr = 3\nitems[0] = 1\n") == []
+
+def test_no_duplicates_and_sorted():
+    assert assigned_names("b = 1\na = 2\nb = 3\n") == ["a", "b"]
+
+def test_does_not_run_the_code():
+    assert assigned_names("boom = 1 / 0\n") == ["boom"]
+'''
+
+[title]
+en = "Which names does a program assign?"
+es = "¿Qué nombres asigna un programa?"
+
+[statement]
+en = '''
+<p>Write <code>assigned_names(source)</code>, which parses the code with the <code>ast</code> module and returns the <strong>sorted list</strong>, without duplicates, of the names the program binds: variables in <code>Store</code> context (assignments, <code>for</code> targets, <code>with … as</code> targets…) and the names of functions and classes defined with <code>def</code> and <code>class</code>.</p>
+<p>Your function must not run the code: only look at its tree. A static analyzer, like the compiler's symbol table, works this way.</p>
+'''
+es = '''
+<p>Escribe <code>assigned_names(source)</code>, que analiza el código con el módulo <code>ast</code> y devuelve la <strong>lista ordenada</strong>, sin repetidos, de los nombres que el programa liga: variables en contexto <code>Store</code> (asignaciones, destinos de <code>for</code>, de <code>with … as</code>…) y los nombres de funciones y clases definidas con <code>def</code> y <code>class</code>.</p>
+<p>Tu función no debe ejecutar el código: solo mirar su árbol. Así trabaja un analizador estático, como la tabla de símbolos del compilador.</p>
+'''
+
+[hints]
+en = [
+  "<code>ast.walk(tree)</code> visits every node of the tree, in no particular order.",
+  "A variable being written is an <code>ast.Name</code> whose <code>ctx</code> is an instance of <code>ast.Store</code>. Definitions are <code>ast.FunctionDef</code>, <code>ast.AsyncFunctionDef</code> and <code>ast.ClassDef</code>, with the name in <code>.name</code>.",
+]
+es = [
+  "<code>ast.walk(arbol)</code> recorre todos los nodos del árbol, sin un orden concreto.",
+  "Una variable que se escribe es un <code>ast.Name</code> cuyo <code>ctx</code> es una instancia de <code>ast.Store</code>. Las definiciones son <code>ast.FunctionDef</code>, <code>ast.AsyncFunctionDef</code> y <code>ast.ClassDef</code>, con el nombre en <code>.name</code>.",
+]
+
+[explanation]
+en = '''<p>Working on the tree instead of the text means you get the grammar for free: a name inside a string or a comment is not a <code>Name</code> node, and <code>a.b = 1</code> binds no name at all (it is an <code>Attribute</code> in <code>Store</code> context: it modifies an object). This is how linters detect unused variables, and essentially what the compiler's symbol table does for each scope.</p>'''
+es = '''<p>Trabajar sobre el árbol en vez de sobre el texto te da la gramática gratis: un nombre dentro de una cadena o un comentario no es un nodo <code>Name</code>, y <code>a.b = 1</code> no liga ningún nombre (es un <code>Attribute</code> en contexto <code>Store</code>: modifica un objeto). Así detectan los linters las variables sin usar, y es en esencia lo que hace la tabla de símbolos del compilador en cada ámbito.</p>'''

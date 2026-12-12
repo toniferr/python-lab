@@ -1,0 +1,182 @@
+<!--meta {
+  "slug": "funciones-ambitos-closures",
+  "title": "Funciones, ámbitos y closures",
+  "headline": "Las funciones son objetos que recuerdan",
+  "dek": "def es una sentencia ejecutable que construye un objeto; los parámetros son de cinco clases; los ámbitos los decide el compilador; y una función interior puede llevarse consigo variables de su madre. Los decoradores no son más que la combinación de esas cuatro ideas.",
+  "goals": [
+    "Las funciones como objetos de primera clase, y todas las clases de parámetro: solo posicionales, solo por nombre, <code>*args</code>, <code>**kwargs</code>.",
+    "La regla LEGB, <code>global</code> y <code>nonlocal</code>, y cómo cada clase de nombre compila a una instrucción distinta.",
+    "Closures: celdas y variables libres, y la trampa del enlace tardío en los bucles.",
+    "Decoradores, con y sin argumentos, y por qué importa <code>functools.wraps</code>."
+  ]
+} -->
+
+<p>En Python una función no es un trozo fijo del texto del programa, como en C: es un objeto creado en ejecución, que se puede guardar, pasar, devolver e inspeccionar. Tomarse en serio esa idea abre un estilo de programación (funciones de orden superior, closures, decoradores) que librerías como Flask, pytest o FastAPI usan constantemente.</p>
+
+<h2 id="first-class">def construye un objeto</h2>
+
+<p>Cuando el intérprete ejecuta un <code>def</code>, toma un objeto código que el compilador ya había preparado (vive entre las constantes del código que lo contiene), lo envuelve junto con el espacio de nombres global actual, los valores por defecto y, si hace falta, un closure, y liga el <em>objeto función</em> resultante a un nombre. Es la instrucción <code>MAKE_FUNCTION</code> que viste en el capítulo 0.</p>
+
+<pre class="pycon" title="Una función es un valor como cualquier otro.">
+>>> def shout(text):
+...     return text.upper() + "!"
+...
+>>> speak = shout
+>>> speak("hello"), speak is shout
+>>> handlers = {"loud": shout, "quiet": str.lower}
+>>> handlers["quiet"]("HeLLo")
+>>> shout.__name__, shout.__qualname__, type(shout)
+>>> sorted(["pear", "Fig", "apple"], key=str.lower)
+</pre>
+
+<p>Como las funciones son valores, muchos patrones para los que otros lenguajes necesitan sintaxis especial son simple código corriente en Python: un diccionario de manejadores en lugar de un <code>switch</code>, una función <code>key</code> para ordenar, un callback.</p>
+
+<h2 id="parameters">Cinco clases de parámetro</h2>
+
+<p>Una firma puede mezclar varias clases de parámetro, siempre en este orden:</p>
+
+<pre class="py" title="Todas las clases de parámetro en una sola firma.">
+def connect(host, port=5432, /, user="admin", *tags, timeout, retries=3, **options):
+    ...
+#           └─ solo posicional ┘ └ ambas ┘   └ *args ┘ └─ solo por nombre ┘  └ **kwargs ┘
+</pre>
+
+<ul>
+  <li>Antes de <code>/</code>: <strong>solo posicionales</strong> (<abbr>PEP</abbr> 570, Python 3.8). Quien llama no puede usar sus nombres, así que puedes renombrarlos más tarde sin romper a nadie.</li>
+  <li>Entre <code>/</code> y <code>*</code>: posicionales <em>o</em> por nombre, la clase clásica.</li>
+  <li><code>*args</code> recoge en una tupla los argumentos posicionales que sobren.</li>
+  <li>Después de <code>*</code> (o de <code>*args</code>): <strong>solo por nombre</strong>. Hacen legibles las llamadas: <code>connect("db", timeout=5)</code> en lugar de un misterioso <code>5</code>.</li>
+  <li><code>**kwargs</code> recoge en un dict los argumentos por nombre que sobren.</li>
+</ul>
+
+<pre class="pycon" title="Las reglas, aplicadas al llamar.">
+>>> def connect(host, port=5432, /, user="admin", *tags, timeout, retries=3, **options):
+...     return host, port, user, tags, timeout, retries, options
+...
+>>> connect("db", timeout=5)
+>>> connect("db", 6543, "ana", "fast", "eu", timeout=1, ssl=True)
+>>> connect(host="db", timeout=5)
+>>> connect("db")
+</pre>
+
+<p>En la llamada, <code>*</code> y <code>**</code> hacen lo contrario: desempaquetan un iterable en argumentos posicionales y un mapping en argumentos por nombre. <code>f(*args, **kwargs)</code> es como un envoltorio pasa todo lo que recibió a la función que envuelve, y lo necesitaremos para los decoradores.</p>
+
+<h2 id="scopes">Ámbitos: la regla LEGB</h2>
+
+<p>Cuando el código usa un nombre, Python lo busca en hasta cuatro ámbitos, en este orden: <strong>L</strong>ocal (la función actual), <strong>E</strong>nclosing o envolvente (las funciones que la contienen), <strong>G</strong>lobal (el módulo) y <strong>B</strong>uilt-in o integrado (el módulo <code>builtins</code>, donde viven <code>len</code> y <code>print</code>). Pero, como mostró el capítulo 0, el compilador decide estáticamente a cuál de esos ámbitos pertenece cada nombre, y emite una instrucción distinta para cada caso:</p>
+
+<pre class="dis" title="Cada clase de nombre, su propia instrucción." fn="outer">
+rate = 0.21
+
+def outer(price):
+    discount = 5
+    def inner():
+        return (price - discount) * (1 + rate)
+    return inner
+</pre>
+
+<p>En <code>outer</code>, <code>MAKE_CELL</code> envuelve <code>price</code> y <code>discount</code> en <em>celdas</em> porque una función interior las usa, y <code>MAKE_FUNCTION</code> más <code>SET_FUNCTION_ATTRIBUTE (closure)</code> construye <code>inner</code> unida a esas celdas: justo antes, <code>LOAD_FAST_BORROW</code> apila las propias celdas (no su contenido) y <code>BUILD_TUPLE</code> las empaqueta. Dentro de <code>inner</code>, <code>COPY_FREE_VARS</code> copia esas celdas a su frame, las lecturas son <code>LOAD_DEREF</code> para las variables de <code>outer</code> y <code>LOAD_GLOBAL</code> para <code>rate</code>, y las locales corrientes usan <code>LOAD_FAST</code>, que es la más rápida porque las locales viven en un array fijo del frame, indexado por posición. Por eso también las variables locales son más rápidas que las globales en los bucles intensivos.</p>
+
+<p>Asignar a un nombre lo hace local, salvo que declares lo contrario. <code>global nombre</code> hace que las asignaciones vayan al módulo; <code>nonlocal nombre</code> hace que vayan a la función envolvente más cercana. Las dos son declaraciones para el compilador, no instrucciones que se ejecuten:</p>
+
+<pre class="pycon" title="global y nonlocal redirigen las asignaciones.">
+>>> calls = 0
+>>> def tracked():
+...     global calls
+...     calls += 1
+...
+>>> tracked(); tracked(); calls
+>>> def make_total():
+...     total = 0
+...     def add(x):
+...         nonlocal total
+...         total += x
+...         return total
+...     return add
+...
+>>> add = make_total()
+>>> add(10), add(5)
+</pre>
+
+<aside class="note"><p>Las comprensiones tienen su propio ámbito: la variable del bucle de <code>[x for x in data]</code> no se escapa fuera. Desde 3.12 (<abbr>PEP</abbr> 709) las comprensiones de listas, dicts y sets se <em>integran en línea</em>: el compilador ya no crea una función oculta para ellas, lo que las hace más rápidas, pero conserva el aislamiento de sus variables con <code>LOAD_FAST_AND_CLEAR</code>. Las expresiones generadoras siguen teniendo su propio objeto código.</p></aside>
+
+<h2 id="closures">Closures</h2>
+
+<p>Un <strong>closure</strong> (clausura) es una función que conserva el acceso a variables del ámbito donde se creó, incluso después de que ese ámbito haya terminado. Las variables no se copian: viven en objetos <em>celda</em> compartidos por la función exterior y la interior. Puedes verlas:</p>
+
+<pre class="pycon" title="Las celdas de un closure.">
+>>> def make_greeter(greeting):
+...     def greet(name):
+...         return f"{greeting}, {name}!"
+...     return greet
+...
+>>> hello = make_greeter("Hello")
+>>> hello("Ada")
+>>> hello.__code__.co_freevars, hello.__closure__[0].cell_contents
+</pre>
+
+<p>Como las celdas guardan variables, no valores, un closure ve el valor que tiene la variable <em>cuando la función se ejecuta</em>, no cuando se creó. Es la famosa trampa del <strong>enlace tardío</strong> (<em>late binding</em>):</p>
+
+<pre class="pycon" title="Todos los closures comparten la misma i.">
+>>> multipliers = [lambda x: x * i for i in range(4)]
+>>> [m(10) for m in multipliers]
+>>> fixed = [lambda x, i=i: x * i for i in range(4)]
+>>> [m(10) for m in fixed]
+</pre>
+
+<p>Las cuatro lambdas se cierran sobre la misma variable <code>i</code>, que termina el bucle valiendo 3. El arreglo clásico usa un valor por defecto, que se evalúa al crear la lambda; <code>functools.partial</code> es la otra opción idiomática.</p>
+
+<h2 id="decorators">Decoradores</h2>
+
+<p>Un decorador es una función que recibe una función y devuelve otra (normalmente un envoltorio que hace algo antes y después de llamar a la original). La sintaxis <code>@</code> es solo azúcar:</p>
+
+<pre class="py" data-run title="Un decorador que mide el tiempo. @timed equivale a slow_sum = timed(slow_sum).">
+import functools
+import time
+
+def timed(func):
+    @functools.wraps(func)
+    def wrapper(*args, **kwargs):
+        start = time.perf_counter()
+        try:
+            return func(*args, **kwargs)
+        finally:
+            elapsed = (time.perf_counter() - start) * 1000
+            print(f"{func.__name__} tardó {elapsed:.2f} ms")
+    return wrapper
+
+@timed
+def slow_sum(n):
+    return sum(i * i for i in range(n))
+
+print(slow_sum(100_000))
+print(slow_sum.__name__, slow_sum.__wrapped__)
+</pre>
+
+<p>Tres detalles de ese código son lo que separa un decorador de juguete de uno correcto:</p>
+
+<ul>
+  <li><code>*args, **kwargs</code> hacen que el envoltorio funcione con cualquier firma.</li>
+  <li><code>try/finally</code> mide incluso si la función lanza una excepción.</li>
+  <li><code>@functools.wraps(func)</code> copia en el envoltorio el nombre, el docstring, el módulo y las anotaciones de la original, y guarda la original en <code>__wrapped__</code>. Sin él, todas las funciones decoradas se llamarían «wrapper» en los tracebacks, la documentación y los informes de tests.</li>
+</ul>
+
+<p>Un decorador <em>con argumentos</em>, como <code>@retry(times=3)</code>, es un nivel más: primero se llama a <code>retry(times=3)</code>, que debe <em>devolver</em> el decorador de verdad. Tres funciones anidadas, cada una cerrada sobre las variables de la anterior:</p>
+
+<pre class="py" title="La forma de un decorador con argumentos.">
+def repeat(times):                # 1. recibe los argumentos
+    def decorator(func):          # 2. recibe la función
+        @functools.wraps(func)
+        def wrapper(*args, **kwargs):   # 3. sustituye a la función
+            return [func(*args, **kwargs) for _ in range(times)]
+        return wrapper
+    return decorator
+
+@repeat(times=3)                  # = greet = repeat(times=3)(greet)
+def greet(name):
+    return f"hi {name}"
+</pre>
+
+<p>Los decoradores apilados se aplican de abajo arriba: con <code>@a</code> sobre <code>@b</code> sobre <code>def f</code>, el resultado es <code>a(b(f))</code>. Los decoradores se aplican una sola vez, cuando se ejecuta el <code>def</code>, que normalmente es cuando se importa el módulo: así es como los frameworks registran rutas o tests con solo importar tu código.</p>
+
+<aside class="hood"><p>Llamar a una función de Python crea un frame: espacio para sus locales, sus celdas y su pila de valores. Desde 3.11 los frames se reservan en una pila contigua por hilo en lugar de como objetos en el heap, y una llamada de Python a Python ya no pasa por la pila de C (se «integra» en el mismo bucle de evaluación), lo que abarató mucho las llamadas. También significa que la recursión profunda está limitada por <code>sys.getrecursionlimit()</code> (1000 por defecto), no por la pila de C, y que Python no elimina las llamadas de cola: a propósito, para que los tracebacks estén completos.</p></aside>

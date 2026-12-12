@@ -1,0 +1,66 @@
+level = 2
+
+starter = '''
+def flatten(items):
+    """Yield the leaves of arbitrarily nested lists and tuples."""
+    ...
+'''
+
+solution = '''
+def flatten(items):
+    """Yield the leaves of arbitrarily nested lists and tuples."""
+    for item in items:
+        if isinstance(item, (list, tuple)):
+            yield from flatten(item)
+        else:
+            yield item
+'''
+
+tests = '''
+import types
+
+def test_flattens_any_depth():
+    assert list(flatten([1, [2, [3, (4, 5)]], [], 6])) == [1, 2, 3, 4, 5, 6]
+
+def test_strings_are_leaves():
+    assert list(flatten(["ab", ["cd"]])) == ["ab", "cd"]
+
+def test_is_a_generator():
+    assert isinstance(flatten([]), types.GeneratorType)
+
+def test_is_lazy():
+    def boom():
+        yield [0]
+        yield 1
+        raise AssertionError("read too far")
+    gen = flatten(boom())
+    assert (next(gen), next(gen)) == (0, 1)
+'''
+
+[title]
+en = "Flatten nested lists"
+es = "Aplana listas anidadas"
+
+[statement]
+en = '''
+<p>Write the generator <code>flatten(items)</code>: it yields, in order, every element of <code>items</code> that is not a list or a tuple, going down into the lists and tuples at any depth.</p>
+<ul>
+<li>Strings are leaves: <code>"ab"</code> is yielded whole, not letter by letter.</li>
+<li>It must be lazy: it must not read further than necessary (the last test checks it with an iterator that fails if it is read too far).</li>
+</ul>
+'''
+es = '''
+<p>Escribe el generador <code>flatten(items)</code>: produce, en orden, cada elemento de <code>items</code> que no sea una lista ni una tupla, bajando a las listas y tuplas a cualquier profundidad.</p>
+<ul>
+<li>Las cadenas son hojas: <code>"ab"</code> se produce entera, no letra a letra.</li>
+<li>Debe ser perezoso: no puede leer más de lo necesario (el último test lo comprueba con un iterador que falla si se lee de más).</li>
+</ul>
+'''
+
+[hints]
+en = ["Loop over <code>items</code>; if an element is a list or a tuple, delegate to a recursive call with <code>yield from</code>; otherwise <code>yield</code> it."]
+es = ["Recorre <code>items</code>; si un elemento es lista o tupla, delega en una llamada recursiva con <code>yield from</code>; si no, haz <code>yield</code> de él."]
+
+[explanation]
+en = '''<p>Each level of nesting is one suspended generator, chained to the next by <code>yield from</code>. Checking for <code>(list, tuple)</code> instead of “anything iterable” is deliberate: a string is iterable, and each of its characters is a string of length 1, also iterable, so a naive version would recurse forever. For very deep structures (thousands of levels) the recursion limit applies; an explicit stack of iterators avoids it.</p>'''
+es = '''<p>Cada nivel de anidamiento es un generador suspendido, encadenado al siguiente por <code>yield from</code>. Comprobar <code>(list, tuple)</code> en vez de «cualquier iterable» es deliberado: una cadena es iterable, y cada uno de sus caracteres es una cadena de longitud 1, también iterable, así que una versión ingenua recursaría sin fin. Para estructuras muy profundas (miles de niveles) se aplica el límite de recursión; una pila explícita de iteradores lo evita.</p>'''

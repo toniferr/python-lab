@@ -1,0 +1,187 @@
+<!--meta {
+  "slug": "como-ejecuta-python-tu-codigo",
+  "title": "Cómo ejecuta Python tu código",
+  "headline": "Del texto a un programa en marcha",
+  "dek": "Se suele decir que Python es «interpretado», pero CPython compila todo programa antes de ejecutarlo. Este capítulo sigue un programa por todas las etapas, de los caracteres a los tokens, el árbol, el bytecode y el bucle que lo ejecuta, y te da las herramientas para observar cada una.",
+  "goals": [
+    "Las etapas del pipeline de CPython y el módulo estándar que permite inspeccionar cada una.",
+    "Por qué la indentación, los ámbitos y los <code>SyntaxError</code> se deciden <em>antes</em> de que se ejecute nada.",
+    "Qué son un objeto código y un frame, y cómo evalúa una expresión una máquina de pila.",
+    "Cómo el intérprete adaptativo especializa el bytecode mientras tu programa se ejecuta."
+  ]
+} -->
+
+<p>Escribes <code>python app.py</code> y, una fracción de segundo después, tu programa está en marcha. Entre medias, CPython ha hecho una cantidad sorprendente de trabajo, y casi todo es visible desde el propio Python. Entender ese trabajo no es una curiosidad: explica mensajes de error que de otro modo parecen arbitrarios, por qué un código es más rápido que otro que parece idéntico, y qué estás haciendo de verdad cuando escribes una función.</p>
+
+<h2 id="pipeline">Compilado <em>e</em> interpretado</h2>
+
+<p>La pregunta «¿Python es compilado o interpretado?» tiene una respuesta precisa: CPython, la implementación de referencia, <strong>compila</strong> tu código fuente a <em>bytecode</em> para una máquina virtual, y después <strong>interpreta</strong> ese bytecode. La compilación es rápida y automática, así que rara vez la notas, pero es un compilador de verdad, con las etapas clásicas:</p>
+
+<pre class="text" title="Las etapas de CPython y el módulo estándar que muestra cada una.">
+texto fuente ──► tokenizador ──► parser ──► AST ──► tabla de símbolos ──► compilador ──► objetos código ──► bucle de evaluación
+   (str)          tokenize                  ast        symtable             (CFG,         dis, .pyc          (frames, pila de
+                                                                          optimizador)                        valores, ceval)
+</pre>
+
+<p>Cada flecha es una traducción a una forma más estructurada. Lo útil de CPython es que expone cada una como un módulo estándar, así que puedes detener el pipeline en cualquier etapa y mirar. En el <a href="@lab">Lab</a> cada etapa es una pestaña; aquí las recorremos en orden, con un programa diminuto como conejillo de indias.</p>
+
+<aside class="note"><p>Otras implementaciones toman otras decisiones. PyPy compila los bucles calientes a código máquina con un JIT de trazas; MicroPython compila a su propio bytecode compacto para microcontroladores. Todo en este manual se refiere a <strong>CPython 3.14</strong>, la versión que se ejecuta en esta página.</p></aside>
+
+<h2 id="tokens">Etapa 1 · Los caracteres se convierten en tokens</h2>
+
+<p>El <em>tokenizador</em> (o analizador léxico) lee el texto carácter a carácter y lo agrupa en <strong>tokens</strong>: nombres, números, cadenas, operadores. No sabe nada de gramática: para él, <code>x = = 1</code> es solo una secuencia de tokens válidos. El módulo <code>tokenize</code> muestra los mismos tokens que ve el intérprete:</p>
+
+<pre class="pycon" title="Los tokens de un programa de una línea.">
+>>> import io, tokenize
+>>> src = "total = price * (1 + tax)\n"
+>>> for tok in tokenize.generate_tokens(io.StringIO(src).readline):
+...     print(tokenize.tok_name[tok.exact_type], repr(tok.string))
+</pre>
+
+<p>Los espacios han desaparecido (solo separan tokens), y cada operador tiene su propio tipo exacto: <code>STAR</code>, <code>LPAR</code>, <code>PLUS</code>. La cosa se pone más interesante con un bloque, porque aquí vive la característica más conocida de Python: <strong>la indentación se convierte en tokens</strong>.</p>
+
+<pre class="pycon" title="La indentación se convierte en tokens INDENT y DEDENT.">
+>>> src = "if ready:\n    go()\nstop()\n"
+>>> [tokenize.tok_name[t.type] for t in tokenize.generate_tokens(io.StringIO(src).readline)]
+</pre>
+
+<p>El tokenizador mantiene una pila de niveles de indentación. Cuando una línea empieza más a la derecha que la cima de la pila, emite <code>INDENT</code>; cuando vuelve atrás, un <code>DEDENT</code> por cada nivel que se cierra. Para el parser, <code>INDENT</code> y <code>DEDENT</code> son exactamente lo que <code>{</code> y <code>}</code> son en C. Por eso un <code>IndentationError</code> («unindent does not match any outer indentation level») es un error de esta etapa: el tokenizador no encuentra el nivel al que intentas volver.</p>
+
+<aside class="hood"><p>El tokenizador real de CPython está escrito en C (<code>Parser/lexer/</code>). Desde Python 3.12 el módulo <code>tokenize</code> usa ese mismo tokenizador de C en lugar de una copia en Python puro, así que lo que ves aquí es exactamente lo que usa el intérprete. Las f-strings también se tokenizan desde 3.12 (<abbr>PEP</abbr> 701): <code>FSTRING_START</code>, <code>FSTRING_MIDDLE</code>, <code>FSTRING_END</code>, con tokens corrientes para las expresiones entre llaves.</p></aside>
+
+<h2 id="ast">Etapa 2 · Los tokens se convierten en un árbol</h2>
+
+<p>El <em>parser</em> comprueba los tokens contra la gramática de Python y construye un <strong>árbol de sintaxis abstracta</strong> (AST): un árbol de nodos en el que la estructura es explícita y todo lo superfluo ha desaparecido. Los paréntesis, por ejemplo, no sobreviven: solo servían para dar forma al árbol.</p>
+
+<pre class="pycon" title="El AST de la misma línea.">
+>>> import ast
+>>> print(ast.dump(ast.parse("total = price * (1 + tax)"), indent=2))
+</pre>
+
+<p>Léelo de abajo arriba: la suma es un <code>BinOp</code> con <code>op=Add()</code>, es el operando derecho de una multiplicación, y el resultado se asigna a un <code>Name</code> en contexto <code>Store</code>. El atributo <code>ctx</code> ya le dice al compilador si un nombre se lee (<code>Load</code>), se escribe (<code>Store</code>) o se borra (<code>Del</code>).</p>
+
+<p>En esta etapa nace un <code>SyntaxError</code>. Los tokens de <code>x = = 1</code> están bien; la gramática no:</p>
+
+<pre class="pycon" title="El parser rechaza lo que el tokenizador aceptó.">
+>>> ast.parse("x = = 1")
+</pre>
+
+<aside class="history"><p>Hasta Python 3.8, CPython usaba un generador de parsers LL(1) escrito por Guido van Rossum en 1990. En 2020 Guido, Pablo Galindo y Lysandros Nikolaou lo sustituyeron por un parser <strong>PEG</strong> (<abbr>PEP</abbr> 617, Python 3.9). Las gramáticas PEG pueden mirar hacia delante tanto como haga falta, lo que hizo posibles la sentencia <code>match</code>, los gestores de contexto entre paréntesis y mensajes de error mucho mejores.</p></aside>
+
+<p>El árbol es también el punto donde se enchufan muchas herramientas: linters, formateadores, comprobadores de tipos y el propio pytest (que reescribe los nodos <code>assert</code> de tus tests para mostrar los valores que fallaron) trabajan sobre el AST. Tú mismo lo harás en los ejercicios.</p>
+
+<h2 id="symtable">Etapa 3 · Decidir qué significa cada nombre</h2>
+
+<p>Antes de emitir una sola instrucción, el compilador recorre el árbol y construye una <strong>tabla de símbolos</strong>: para cada ámbito (módulo, función, clase…) y cada nombre, decide si es local, global, un parámetro o una variable <em>libre</em> que pertenece a una función envolvente. Esto se decide <strong>estáticamente</strong>, mirando el texto, no mientras el programa se ejecuta. Y tiene una consecuencia famosa:</p>
+
+<pre class="pycon" title="Una local decidida en tiempo de compilación.">
+>>> count = 0
+>>> def bump():
+...     count = count + 1
+...
+>>> bump()
+</pre>
+
+<p>Como <code>count</code> se <em>asigna</em> en algún punto de <code>bump</code>, la tabla de símbolos la marca como local en toda la función, incluida la línea que la lee antes de asignarla. En ejecución, la casilla local aún está vacía: <code>UnboundLocalError</code>. El módulo <code>symtable</code> muestra la decisión:</p>
+
+<pre class="pycon" title="La tabla de símbolos está de acuerdo.">
+>>> import symtable
+>>> table = symtable.symtable("count = 0\ndef bump():\n    count = count + 1\n", "<demo>", "exec")
+>>> [child.get_name() for child in table.get_children()]
+>>> bump_table = table.get_children()[1]
+>>> bump_table.lookup("count").is_local(), bump_table.lookup("count").is_global()
+</pre>
+
+<p>Del módulo cuelgan dos ámbitos: <code>bump</code> y un <em>ámbito de anotaciones</em> llamado <code>__annotate__</code>. Desde Python 3.14 las anotaciones se evalúan de forma perezosa (<abbr>PEP</abbr> 649): el compilador las envuelve en una pequeña función propia, que solo se ejecuta si alguien las pide. Incluso un módulo sin anotaciones tiene el ámbito preparado.</p>
+
+<p>El capítulo 4 explora a fondo los ámbitos, <code>global</code>, <code>nonlocal</code> y los closures. Por ahora la idea importante es que <em>el ámbito de un nombre es una propiedad del código fuente</em>, fijada por el compilador.</p>
+
+<h2 id="bytecode">Etapa 4 · El árbol se convierte en bytecode</h2>
+
+<p>El compilador traduce ahora el árbol a <strong>bytecode</strong>: instrucciones para una máquina virtual. Produce un <strong>objeto código</strong> por cada bloque que se puede ejecutar por sí solo: el módulo, cada función, cada cuerpo de clase, cada lambda y cada expresión generadora. Puedes disparar esta etapa a mano con <code>compile()</code>:</p>
+
+<pre class="pycon" title="compile() devuelve un objeto código.">
+>>> code = compile("total = price * (1 + tax)", "<demo>", "exec")
+>>> code
+>>> code.co_names, code.co_consts
+>>> len(code.co_code), code.co_code[:8]
+</pre>
+
+<p>Un objeto código es un paquete inmutable: el bytecode en bruto (<code>co_code</code>), las constantes que usa (<code>co_consts</code>), los nombres globales y de atributos (<code>co_names</code>), los nombres de las variables locales (<code>co_varnames</code>), la profundidad máxima de la pila de valores, y una tabla que relaciona cada instrucción con su línea y columna en el fuente. El módulo <code>dis</code> convierte los bytes en algo legible:</p>
+
+<pre class="dis" title="Una función y su bytecode." fn="area">
+def area(width, height):
+    return width * height + 1
+</pre>
+
+<p>Cada línea del listado es una instrucción: el nombre de un <em>opcode</em> y, a menudo, un argumento. A la izquierda, la línea del fuente de la que procede. <code>RESUME</code> marca el inicio de la función. <code>LOAD_FAST_BORROW_LOAD_FAST_BORROW</code> es una <em>superinstrucción</em>: dos cargas de variables locales fusionadas en una para ahorrarse una vuelta al bucle del intérprete. <code>BINARY_OP</code> lleva el operador como argumento, y <code>LOAD_SMALL_INT</code> (nueva en 3.14) pone un entero pequeño en la pila sin mirar siquiera la tabla de constantes.</p>
+
+<p>El compilador también optimiza un poco. Una operación cuyos operandos son todos constantes se calcula una sola vez, al compilar (<em>constant folding</em>, plegado de constantes). Pero tiene que ser una operación <em>del árbol</em>, y el árbol no siempre dice lo que crees:</p>
+
+<pre class="dis" title="Dos maneras de escribir el mismo producto. Solo una se pliega." fn="seconds, seconds_folded">
+def seconds(days):
+    return days * 24 * 3600
+
+def seconds_folded(days):
+    return days * (24 * 3600)
+</pre>
+
+<p>En la primera función no se pliega nada. La multiplicación asocia por la izquierda, así que la expresión es <code>(days * 24) * 3600</code>, y ninguna de las dos multiplicaciones tiene solo constantes: el programa hace dos multiplicaciones cada vez. En la segunda, los paréntesis crean un subárbol formado solo por constantes, y el compilador lo sustituye por un único <code>LOAD_CONST 86400</code>. (Fíjate también en que <code>24</code> viaja en la propia instrucción con <code>LOAD_SMALL_INT</code>, mientras que <code>3600</code> es demasiado grande y va a la tabla de constantes.) El bytecode es la autoridad última sobre lo que tu código dice de verdad.</p>
+
+<h2 id="eval">Etapa 5 · El bucle de evaluación</h2>
+
+<p>La máquina virtual de CPython es una <strong>máquina de pila</strong>. Cada llamada a una función recibe un <strong>frame</strong>: una estructura que guarda sus variables locales, un puntero a la siguiente instrucción y una <em>pila de valores</em> donde viven los resultados intermedios. Las instrucciones toman sus operandos de la cima de la pila y dejan allí su resultado. Así se ejecuta <code>area(3, 4)</code>, instrucción a instrucción:</p>
+
+<table>
+  <thead><tr><th>Instrucción</th><th>Qué hace</th><th>Pila de valores después</th></tr></thead>
+  <tbody>
+    <tr><td><code>LOAD_FAST_BORROW_LOAD_FAST_BORROW (width, height)</code></td><td>apila las dos locales</td><td><code>3, 4</code></td></tr>
+    <tr><td><code>BINARY_OP (*)</code></td><td>desapila dos, apila el producto</td><td><code>12</code></td></tr>
+    <tr><td><code>LOAD_SMALL_INT 1</code></td><td>apila la constante</td><td><code>12, 1</code></td></tr>
+    <tr><td><code>BINARY_OP (+)</code></td><td>desapila dos, apila la suma</td><td><code>13</code></td></tr>
+    <tr><td><code>RETURN_VALUE</code></td><td>desapila y vuelve a quien llamó</td><td>(vacía)</td></tr>
+  </tbody>
+</table>
+
+<p>El corazón de CPython es un bucle gigante (en <code>Python/ceval.c</code>, generado a partir de las definiciones de instrucciones de <code>Python/bytecodes.c</code>) que repite: leer la siguiente instrucción, saltar a su código, ejecutarla, avanzar. Cada operación de Python que escribes acaba siendo un breve paso por ese bucle. La animación de la <a href="@home">portada</a> de esta web muestra exactamente este proceso con bytecode real.</p>
+
+<aside class="hood"><p>Los frames no son solo un detalle de implementación: Python te deja verlos. <code>sys._getframe()</code> devuelve el frame actual, con <code>f_locals</code>, <code>f_lineno</code> y <code>f_back</code> (el frame de quien llamó). Un traceback no es más que esa cadena de frames impresa al revés. Desde 3.11 los frames viven en un array contiguo y solo se convierten en objetos completos cuando alguien los pide, lo que abarató bastante las llamadas.</p></aside>
+
+<h2 id="adaptive">El intérprete que aprende</h2>
+
+<p>Un <code>BINARY_OP</code> genérico no sabe qué va a sumar: enteros, floats, cadenas, arrays de NumPy… así que cada vez tiene que comprobar los tipos y buscar el método adecuado. Desde 3.11 (<abbr>PEP</abbr> 659, fruto del proyecto <em>Faster CPython</em> que lideró Mark Shannon), el intérprete es <strong>adaptativo</strong>: cuando una instrucción se ha ejecutado unas cuantas veces, se <em>acelera</em> (<em>quickening</em>): se reescribe en el sitio como una versión especializada para los tipos que de verdad ha visto, con una comprobación barata que vuelve a la versión genérica si la suposición falla.</p>
+
+<pre class="dis" title="La misma función después de llamarla 1000 veces con enteros." fn="area" warm="for i in range(1000): area(i, i)">
+def area(width, height):
+    return width * height + 1
+</pre>
+
+<p><code>BINARY_OP</code> se ha convertido en <code>BINARY_OP_MULTIPLY_INT</code> y <code>BINARY_OP_ADD_INT</code>, y <code>RESUME</code> en <code>RESUME_CHECK</code>. El mismo programa, instrucciones más rápidas. En el <a href="@lab">Lab</a>, la pestaña <em>Especializado</em> hace esto con tu propio código. Python 3.13 y 3.14 traen además un <strong>compilador JIT</strong> experimental (copy-and-patch, <abbr>PEP</abbr> 744) que puede convertir secuencias de instrucciones especializadas en código máquina. Está desactivado por defecto y no existe en WebAssembly, pero se basa en estas mismas ideas.</p>
+
+<h2 id="pyc">Guardar el trabajo: los ficheros <code>.pyc</code></h2>
+
+<p>Compilar es rápido, pero no gratis. Cuando <em>importas</em> un módulo, CPython guarda sus objetos código en disco, serializados con el módulo <code>marshal</code>, en un fichero <code>__pycache__/modulo.cpython-314.pyc</code>. En la siguiente importación, si el fuente no ha cambiado, carga el bytecode directamente y se salta las etapas 1 a 4. El script que ejecutas directamente (<code>python app.py</code>) se compila cada vez y nunca se guarda.</p>
+
+<pre class="pycon" title="Un .pyc empieza por un número mágico que cambia con cada versión del bytecode.">
+>>> import importlib.util, marshal
+>>> importlib.util.MAGIC_NUMBER
+>>> data = marshal.dumps(compile("print('hi')", "<demo>", "exec"))
+>>> exec(marshal.loads(data))
+</pre>
+
+<p>El número mágico explica por qué el bytecode no se puede compartir entre versiones: el juego de instrucciones cambia en cada versión menor (3.14 añadió <code>LOAD_SMALL_INT</code> y las cargas <code>_BORROW</code>, por ejemplo). El bytecode es un detalle interno de cada versión de CPython, no un formato estable como el de Java.</p>
+
+<h2 id="objects">El código también es un objeto</h2>
+
+<p>Para cerrar el círculo: en Python todo es un objeto, y eso incluye los resultados del compilador. Una función es un objeto que contiene un objeto código (<code>__code__</code>), su espacio de nombres global (<code>__globals__</code>), sus valores por defecto y, si lo tiene, su closure. <code>def</code> es una sentencia ejecutable que, en ejecución, crea ese objeto a partir de un objeto código que ya existía entre las constantes del módulo.</p>
+
+<pre class="pycon" title="Dentro de un objeto función.">
+>>> def area(width, height):
+...     return width * height + 1
+...
+>>> area.__code__.co_varnames, area.__code__.co_argcount
+>>> area.__code__.co_consts
+>>> area.__globals__ is globals()
+</pre>
+
+<p>Con estas piezas ya tienes el mapa de todo el manual. Cada vez que un capítulo posterior diga que algo ocurre «en tiempo de compilación» o «en tiempo de ejecución», se refiere a las etapas de este capítulo. Y cada vez que abra un recuadro <em>Bajo el capó</em>, estará señalando una de ellas.</p>

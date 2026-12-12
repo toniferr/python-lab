@@ -1,0 +1,64 @@
+level = 1
+
+starter = '''
+def dedupe(items):
+    result = []
+    for item in items:
+        if item not in result:      # correct, but O(n) per check
+            result.append(item)
+    return result
+'''
+
+solution = '''
+def dedupe(items):
+    seen = set()
+    result = []
+    for item in items:
+        if item not in seen:
+            seen.add(item)
+            result.append(item)
+    return result
+
+# A one-line alternative: list(dict.fromkeys(items))
+'''
+
+tests = '''
+import time
+
+def test_keeps_first_occurrence_order():
+    assert dedupe([3, 1, 3, 2, 1]) == [3, 1, 2]
+
+def test_strings_and_tuples():
+    assert dedupe(["b", "a", "b", (1, 2), (1, 2)]) == ["b", "a", (1, 2)]
+
+def test_accepts_any_iterable():
+    assert dedupe(c for c in "abracadabra") == ["a", "b", "r", "c", "d"]
+
+def test_is_fast_on_large_input():
+    data = list(range(20_000)) * 2
+    start = time.perf_counter()
+    assert dedupe(data) == list(range(20_000))
+    assert time.perf_counter() - start < 0.5, "too slow: is membership O(n)?"
+'''
+
+[title]
+en = "Remove duplicates, keep the order"
+es = "Quita duplicados, conserva el orden"
+
+[statement]
+en = '''
+<p><code>dedupe(items)</code> returns the elements of an iterable without repetitions, keeping the order of their <strong>first</strong> appearance. The elements are hashable.</p>
+<p>The starter version is correct but slow: for 40,000 elements it does hundreds of millions of comparisons. Make it linear.</p>
+'''
+es = '''
+<p><code>dedupe(items)</code> devuelve los elementos de un iterable sin repeticiones, conservando el orden de su <strong>primera</strong> aparición. Los elementos son hashables.</p>
+<p>La versión de partida es correcta pero lenta: con 40 000 elementos hace cientos de millones de comparaciones. Hazla lineal.</p>
+'''
+
+[hints]
+en = ["Keep a <code>set</code> of the elements you have already seen next to the result list. Or remember that dicts keep insertion order…"]
+es = ["Lleva un <code>set</code> con los elementos ya vistos junto a la lista de resultado. O recuerda que los dicts conservan el orden de inserción…"]
+
+[explanation]
+en = '''<p>Both versions do one pass, but the starter's <code>item not in result</code> scans the list each time: O(n²) in total. The set makes each check O(1) on average. <code>list(dict.fromkeys(items))</code> does the same in C, using the dict's order guarantee: it is the shortest and usually fastest idiom. If the items were not hashable, you would be back to the quadratic version (or would need a hashable representation of each item, such as a tuple).</p>'''
+es = '''<p>Las dos versiones hacen una sola pasada, pero el <code>item not in result</code> de la de partida recorre la lista cada vez: O(n²) en total. El set hace que cada comprobación sea O(1) en promedio. <code>list(dict.fromkeys(items))</code> hace lo mismo en C, aprovechando la garantía de orden de los dicts: es el idioma más corto y normalmente el más rápido. Si los elementos no fueran hashables volverías a la versión cuadrática (o necesitarías una representación hashable de cada uno, como una tupla).</p>'''

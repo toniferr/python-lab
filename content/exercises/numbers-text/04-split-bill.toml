@@ -1,0 +1,83 @@
+level = 2
+
+starter = '''
+from decimal import Decimal
+
+
+def split_bill(total, people):
+    """total: a string such as "100.00". Returns a list of Decimal shares."""
+    ...
+'''
+
+solution = '''
+from decimal import Decimal
+
+
+def split_bill(total, people):
+    """total: a string such as "100.00". Returns a list of Decimal shares."""
+    cents = int(Decimal(total) * 100)
+    base, extra = divmod(cents, people)
+    shares = [base + 1 if i < extra else base for i in range(people)]
+    return [Decimal(c) / 100 for c in shares]
+'''
+
+tests = '''
+from decimal import Decimal
+
+def test_even_split():
+    assert split_bill("30.00", 3) == [Decimal("10.00")] * 3
+
+def test_shares_add_up_exactly():
+    shares = split_bill("100.00", 3)
+    assert sum(shares) == Decimal("100.00")
+    assert shares == [Decimal("33.34"), Decimal("33.33"), Decimal("33.33")]
+
+def test_extra_cents_go_first():
+    assert split_bill("0.05", 3) == [Decimal("0.02"), Decimal("0.02"), Decimal("0.01")]
+
+def test_classic_float_trap():
+    shares = split_bill("0.30", 3)
+    assert shares == [Decimal("0.10")] * 3
+    assert sum(shares) == Decimal("0.30")
+
+def test_results_are_decimals():
+    assert all(isinstance(s, Decimal) for s in split_bill("10.00", 4))
+'''
+
+[title]
+en = "Split the bill to the cent"
+es = "Divide la cuenta al céntimo"
+
+[statement]
+en = '''
+<p>Write <code>split_bill(total, people)</code>. <code>total</code> is a string with two decimals, such as <code>"100.00"</code>; the result is a list with one <code>Decimal</code> per person, with two decimals, such that:</p>
+<ul>
+<li>the shares add up <strong>exactly</strong> to the total;</li>
+<li>they differ by at most one cent;</li>
+<li>the leftover cents go to the first people.</li>
+</ul>
+<p><code>split_bill("100.00", 3)</code> is <code>[Decimal("33.34"), Decimal("33.33"), Decimal("33.33")]</code>.</p>
+'''
+es = '''
+<p>Escribe <code>split_bill(total, people)</code>. <code>total</code> es una cadena con dos decimales, como <code>"100.00"</code>; el resultado es una lista con un <code>Decimal</code> por persona, con dos decimales, de forma que:</p>
+<ul>
+<li>las partes suman <strong>exactamente</strong> el total;</li>
+<li>se diferencian como mucho en un céntimo;</li>
+<li>los céntimos sobrantes van a las primeras personas.</li>
+</ul>
+<p><code>split_bill("100.00", 3)</code> es <code>[Decimal("33.34"), Decimal("33.33"), Decimal("33.33")]</code>.</p>
+'''
+
+[hints]
+en = [
+  "Work in integer cents: <code>int(Decimal(total) * 100)</code>. Integers are exact.",
+  "<code>divmod(cents, people)</code> gives the share of each person and how many cents are left over. Turn cents back into euros with <code>Decimal(c) / 100</code>.",
+]
+es = [
+  "Trabaja en céntimos enteros: <code>int(Decimal(total) * 100)</code>. Los enteros son exactos.",
+  "<code>divmod(cents, people)</code> te da la parte de cada persona y cuántos céntimos sobran. Vuelve a euros con <code>Decimal(c) / 100</code>.",
+]
+
+[explanation]
+en = '''<p>Working with the smallest unit as an integer is the standard technique for money: many payment systems store amounts in cents for this reason. <code>Decimal(3334) / 100</code> gives exactly <code>Decimal('33.34')</code>. Doing the same with floats (<code>100 / 3</code>, then rounding) cannot guarantee that the shares add up: three rounded thirds give 99.99.</p>'''
+es = '''<p>Trabajar con la unidad mínima como entero es la técnica estándar con dinero: muchos sistemas de pago guardan los importes en céntimos por este motivo. <code>Decimal(3334) / 100</code> da exactamente <code>Decimal('33.34')</code>. Hacer lo mismo con floats (<code>100 / 3</code> y luego redondear) no garantiza que las partes sumen el total: tres tercios redondeados dan 99,99.</p>'''

@@ -1,0 +1,101 @@
+# Example programs offered in the Lab. `code` is shared by both languages unless `code_es` is given.
+
+[[example]]
+id = "hello"
+title = { en = "Hello, bytecode", es = "Hola, bytecode" }
+code = '''
+def greet(name):
+    return f"Hello, {name}!"
+
+for who in ["Ada", "Guido", "Grace"]:
+    print(greet(who))
+'''
+code_es = '''
+def saluda(nombre):
+    return f"¡Hola, {nombre}!"
+
+for quien in ["Ada", "Guido", "Grace"]:
+    print(saluda(quien))
+'''
+
+[[example]]
+id = "specialize"
+title = { en = "Watch the interpreter specialise", es = "Mira cómo se especializa el intérprete" }
+code = '''
+# Run this, then open the "Specialized" tab.
+def add(a, b):
+    return a + b
+
+def scale(point, k):
+    return (point[0] * k, point[1] * k)
+
+total = 0
+for i in range(1000):
+    total = add(total, i)          # int + int
+    label = add("n=", str(i))      # str + str: same function, other types
+
+print(total, label, scale((2.0, 3.0), 1.5))
+'''
+
+[[example]]
+id = "scopes"
+title = { en = "Scopes and closures", es = "Ámbitos y closures" }
+code = '''
+# Open "Symbols" and "Bytecode": look for LOAD_GLOBAL, LOAD_FAST, LOAD_DEREF.
+counter_start = 10
+
+def make_counter():
+    count = counter_start
+    def step():
+        nonlocal count
+        count += 1
+        return count
+    return step
+
+tick = make_counter()
+print(tick(), tick(), tick())
+'''
+
+[[example]]
+id = "generators"
+title = { en = "A generator, frame by frame", es = "Un generador, frame a frame" }
+code = '''
+def countdown(n):
+    print("starting")
+    while n > 0:
+        yield n
+        n -= 1
+    print("done")
+
+gen = countdown(3)
+print(gen)            # nothing has run yet
+for value in gen:
+    print(value)
+'''
+
+[[example]]
+id = "exceptions"
+title = { en = "Exceptions: zero-cost try", es = "Excepciones: try de coste cero" }
+code = '''
+# Bytecode tab: the try block emits no instruction; the
+# exception table says where to jump if something fails.
+def parse(text):
+    try:
+        return int(text)
+    except ValueError:
+        return None
+    finally:
+        print("parsed", repr(text))
+
+print(parse("42"), parse("forty-two"))
+'''
+
+[[example]]
+id = "input"
+title = { en = "Reading input()", es = "Leer con input()" }
+code = '''
+# Type a few lines in "Input (stdin)" before running.
+name = input("Name? ")
+age = int(input("Age? "))
+print(f"{name} will be {age + 1} next year")
+'''

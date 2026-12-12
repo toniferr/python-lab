@@ -1,0 +1,109 @@
+level = 2
+
+starter = '''
+from collections import OrderedDict
+
+
+class LRUCache:
+    def __init__(self, capacity):
+        self.capacity = capacity
+        self.data = OrderedDict()
+
+    def get(self, key, default=None):
+        ...
+
+    def put(self, key, value):
+        ...
+
+    def __len__(self):
+        return len(self.data)
+'''
+
+solution = '''
+from collections import OrderedDict
+
+
+class LRUCache:
+    def __init__(self, capacity):
+        self.capacity = capacity
+        self.data = OrderedDict()
+
+    def get(self, key, default=None):
+        if key not in self.data:
+            return default
+        self.data.move_to_end(key)          # now the most recently used
+        return self.data[key]
+
+    def put(self, key, value):
+        if key in self.data:
+            self.data.move_to_end(key)
+        self.data[key] = value
+        if len(self.data) > self.capacity:
+            self.data.popitem(last=False)   # evict the least recently used
+
+    def __len__(self):
+        return len(self.data)
+'''
+
+tests = '''
+def test_stores_and_returns():
+    c = LRUCache(2)
+    c.put("a", 1)
+    assert c.get("a") == 1
+    assert c.get("missing", "?") == "?"
+
+def test_evicts_least_recently_used():
+    c = LRUCache(2)
+    c.put("a", 1)
+    c.put("b", 2)
+    c.put("c", 3)
+    assert c.get("a") is None
+    assert (c.get("b"), c.get("c")) == (2, 3)
+
+def test_get_refreshes_an_entry():
+    c = LRUCache(2)
+    c.put("a", 1)
+    c.put("b", 2)
+    c.get("a")
+    c.put("c", 3)
+    assert c.get("b") is None
+    assert c.get("a") == 1
+
+def test_put_existing_key_updates_and_refreshes():
+    c = LRUCache(2)
+    c.put("a", 1)
+    c.put("b", 2)
+    c.put("a", 10)
+    c.put("c", 3)
+    assert c.get("a") == 10
+    assert c.get("b") is None
+    assert len(c) == 2
+'''
+
+[title]
+en = "An LRU cache"
+es = "Una caché LRU"
+
+[statement]
+en = '''
+<p>Complete the class <code>LRUCache(capacity)</code>: a cache that holds at most <code>capacity</code> entries and, when it is full and a new one arrives, discards the <strong>least recently used</strong> one. Both <code>get</code> and <code>put</code> count as a use. <code>get</code> returns <code>default</code> when the key is missing.</p>
+<p>Both operations must take constant time: use the two special methods of <code>OrderedDict</code> described in the chapter.</p>
+'''
+es = '''
+<p>Completa la clase <code>LRUCache(capacity)</code>: una caché que guarda como mucho <code>capacity</code> entradas y que, cuando está llena y llega una nueva, descarta la <strong>usada hace más tiempo</strong>. Tanto <code>get</code> como <code>put</code> cuentan como uso. <code>get</code> devuelve <code>default</code> si la clave no está.</p>
+<p>Las dos operaciones deben ser de tiempo constante: usa los dos métodos especiales de <code>OrderedDict</code> que describe el capítulo.</p>
+'''
+
+[hints]
+en = [
+  "Keep the entries ordered from least to most recently used. <code>move_to_end(key)</code> marks a key as the most recent.",
+  "<code>popitem(last=False)</code> removes and returns the first (oldest) entry.",
+]
+es = [
+  "Mantén las entradas ordenadas de la usada hace más tiempo a la más reciente. <code>move_to_end(clave)</code> marca una clave como la más reciente.",
+  "<code>popitem(last=False)</code> quita y devuelve la primera entrada (la más antigua).",
+]
+
+[explanation]
+en = '''<p><code>OrderedDict</code> is implemented as a dict plus a doubly linked list of keys, so moving a key to the end or removing the first one are O(1). The standard library already offers this for functions: <code>@functools.lru_cache(maxsize=128)</code> memoises a function with an LRU policy (written in C), and <code>@functools.cache</code> is the unbounded version. You will meet decorators in chapter 4.</p>'''
+es = '''<p><code>OrderedDict</code> está implementado como un dict más una lista doblemente enlazada de claves, así que mover una clave al final o quitar la primera son O(1). La biblioteca estándar ya ofrece esto para funciones: <code>@functools.lru_cache(maxsize=128)</code> memoiza una función con política LRU (escrita en C), y <code>@functools.cache</code> es la versión sin límite. Verás los decoradores en el capítulo 4.</p>'''

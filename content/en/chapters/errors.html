@@ -1,0 +1,207 @@
+<!--meta {
+  "slug": "errors-and-context-managers",
+  "title": "Errors and context managers",
+  "headline": "When things go wrong, and cleaning up afterwards",
+  "dek": "Exceptions are Python's main channel for errors, and they cost nothing until one is raised. Context managers guarantee that resources are released whatever happens. Both are built on the same machinery: the exception table of each code object.",
+  "goals": [
+    "The exception hierarchy, and which exceptions you should (and should not) catch.",
+    "The exact order of <code>try</code> / <code>except</code> / <code>else</code> / <code>finally</code>, and the EAFP style.",
+    "Why a <code>try</code> block costs nothing in CPython: the exception table.",
+    "Chaining with <code>raise … from</code>, exception groups with <code>except*</code>, and the <code>with</code> protocol, <code>contextlib</code> and <code>ExitStack</code>."
+  ]
+} -->
+
+<p>An error in Python is an object: an instance of a class derived from <code>BaseException</code> that travels up the call stack, frame by frame, until some <code>except</code> catches it or it reaches the top and ends the program with a traceback. Designing how errors are raised, caught and translated is a large part of writing robust software, and Python gives you precise tools for it.</p>
+
+<h2 id="hierarchy">The exception hierarchy</h2>
+
+<p>All exceptions inherit from <code>BaseException</code>. Directly below it there are a few that do not signal errors in your code, but events that should end the program, and then <code>Exception</code>, the parent of everything else:</p>
+
+<pre class="text" title="The top of the hierarchy (abridged).">
+BaseException
+├── BaseExceptionGroup
+├── GeneratorExit          close() on a generator
+├── KeyboardInterrupt      Ctrl+C
+├── SystemExit             sys.exit()
+└── Exception
+    ├── ArithmeticError    ZeroDivisionError, OverflowError…
+    ├── LookupError        KeyError, IndexError
+    ├── OSError            FileNotFoundError, PermissionError, TimeoutError…
+    ├── TypeError
+    ├── ValueError         UnicodeDecodeError…
+    ├── RuntimeError       RecursionError, NotImplementedError
+    ├── StopIteration
+    └── …
+</pre>
+
+<p>An <code>except C</code> clause catches <code>C</code> and all its subclasses, so the hierarchy decides how broad a handler is. <code>except LookupError</code> catches both a missing key and an index out of range; <code>except Exception</code> catches every error, but lets <kbd>Ctrl</kbd>+<kbd>C</kbd> and <code>sys.exit()</code> through.</p>
+
+<aside class="pitfall"><p>A bare <code>except:</code> is the same as <code>except BaseException:</code>: it swallows <code>KeyboardInterrupt</code> and <code>SystemExit</code>, so the program cannot be stopped. And <code>except Exception: pass</code> hides every bug, including a typo in a variable name (<code>NameError</code>). Catch the most specific exception you can handle, keep the <code>try</code> block as short as possible, and if you really need a catch-all at the top of a program (to log and continue, in a server), log the full traceback.</p></aside>
+
+<h2 id="try">The four clauses of <code>try</code></h2>
+
+<pre class="py" data-run title="The order in which the clauses run.">
+def attempt(text):
+    try:
+        print("  try: converting", repr(text))
+        value = int(text)
+    except ValueError as error:
+        print("  except:", error)
+        return None
+    else:
+        print("  else: no exception, value =", value)
+        return value
+    finally:
+        print("  finally: always, even after return")
+
+for text in ["42", "forty-two"]:
+    print(f"attempt({text!r})")
+    print("  ->", attempt(text))
+</pre>
+
+<ul>
+  <li><code>except</code> clauses are tried in order, and only the first that matches runs. Put the specific ones before the general ones.</li>
+  <li><code>else</code> runs only if the <code>try</code> block finished without an exception. It is the place for the code that depends on the success of the <code>try</code> but whose own errors you do <em>not</em> want to catch.</li>
+  <li><code>finally</code> runs always: after the <code>try</code>, after an <code>except</code>, after a <code>return</code>, <code>break</code> or <code>continue</code>, and also when the exception is not caught (in that case, it continues propagating after the <code>finally</code>).</li>
+  <li>The name bound by <code>as error</code> is deleted at the end of the <code>except</code> block, to avoid a reference cycle between the exception, its traceback and the frame.</li>
+</ul>
+
+<aside class="note"><p>A <code>return</code>, <code>break</code> or <code>continue</code> inside a <code>finally</code> discards the exception that was propagating, and replaces the value of a <code>return</code> already executed in the <code>try</code>. It almost always hides bugs, and since Python 3.14 the compiler warns about it with a <code>SyntaxWarning</code> (<abbr>PEP</abbr> 765).</p></aside>
+
+<p>Python code tends to follow the style <strong>EAFP</strong> (<em>easier to ask forgiveness than permission</em>): try the operation and handle the exception, instead of checking beforehand (<strong>LBYL</strong>, <em>look before you leap</em>). With <code>if os.path.exists(path): open(path)</code> the file may disappear between the check and the opening; <code>try: open(path) except FileNotFoundError:</code> has no such gap. When the failure is frequent, though, a check can be clearer and faster: <code>dict.get(key, default)</code> is better than catching a <code>KeyError</code> in every iteration.</p>
+
+<h2 id="zero-cost">Zero-cost exceptions</h2>
+
+<p>How much does it cost to wrap code in <code>try</code>? Since Python 3.11, nothing, as long as no exception is raised:</p>
+
+<pre class="dis" title="A try statement in bytecode." fn="parse">
+def parse(text):
+    try:
+        return int(text)
+    except ValueError:
+        return None
+</pre>
+
+<p>The <code>try</code> on line 2 is a <code>NOP</code>, an instruction that does nothing (it only exists so that line 2 has an instruction, for tracing and debuggers). The normal path, <code>L1</code> to <code>L2</code>, is exactly the same code as without the <code>try</code>. The handler lives apart, after the <code>RETURN_VALUE</code>, and what connects them is the <strong>exception table</strong> at the bottom: “if an exception happens between <code>L1</code> and <code>L2</code>, jump to <code>L3</code>”.</p>
+
+<p>When an instruction fails, the interpreter looks up the offset of that instruction in the table of the current code object. If it finds a range that covers it, it trims the value stack to the recorded depth (<code>[0]</code>), pushes the exception and jumps to the handler. There, <code>PUSH_EXC_INFO</code> makes it the exception “being handled” (the one <code>sys.exception()</code> returns), <code>CHECK_EXC_MATCH</code> evaluates the <code>isinstance</code> against <code>ValueError</code>, and if it does not match, <code>RERAISE</code> sends it on. If no range covers the instruction, the frame is discarded and the search continues in the caller's frame: that is what “propagating” means.</p>
+
+<aside class="hood"><p>Before 3.11, entering a <code>try</code> executed a <code>SETUP_FINALLY</code> instruction that pushed a block onto a per-frame stack of blocks, and leaving it executed <code>POP_BLOCK</code>. That cost was small but paid on every pass, even when nothing failed. The exception table moves the whole cost to the moment an exception is raised, which in exchange became somewhat more expensive: building the exception object, its traceback, and the search. Exceptions are for exceptional cases, not for ordinary control flow in a hot loop.</p></aside>
+
+<h2 id="chaining">Chaining: <code>raise … from</code></h2>
+
+<p>Code often catches a low-level exception and raises one that makes sense at its own level. <code>raise New(...) from original</code> keeps the original in the attribute <code>__cause__</code>, and the traceback shows both:</p>
+
+<pre class="pycon" title="Translating a KeyError into a domain error." data-fresh>
+>>> class ConfigError(Exception):
+...     pass
+...
+>>> def get_setting(config, key):
+...     try:
+...         return config[key]
+...     except KeyError as error:
+...         raise ConfigError(f"missing setting {key!r}") from error
+...
+>>> get_setting({"debug": True}, "port")
+</pre>
+
+<p>If you raise a new exception inside an <code>except</code> <em>without</em> <code>from</code>, Python chains it anyway, implicitly, in <code>__context__</code>, and the traceback says “During handling of the above exception, another exception occurred”, which suggests a bug in the handler. <code>from error</code> says it is deliberate; <code>from None</code> hides the original when it adds nothing. Since 3.11, <code>error.add_note("...")</code> attaches extra lines of context to an exception without changing its type.</p>
+
+<aside class="note"><p>A library should define its own base exception (<code>class ConfigError(Exception)</code>, and subclasses for each case) so that its users can catch all its errors with one clause, without catching other people's. The standard library does it too: <code>json.JSONDecodeError</code> is a subclass of <code>ValueError</code>, so old code that caught <code>ValueError</code> still works.</p></aside>
+
+<h2 id="groups">Exception groups and <code>except*</code></h2>
+
+<p>Sometimes several things fail at once: concurrent tasks, or a validation that wants to report every problem, not only the first one. An <code>ExceptionGroup</code> carries several exceptions, and <code>except*</code> handles each type separately: every clause receives a group with the exceptions of its type, and the rest continue to the next clause:</p>
+
+<pre class="pycon" title="Each except* clause takes its share of the group." data-fresh>
+>>> try:
+...     raise ExceptionGroup("validation", [ValueError("age"), TypeError("name"), ValueError("email")])
+... except* ValueError as group:
+...     print("bad values:", group.exceptions)
+... except* TypeError as group:
+...     print("bad types:", group.exceptions)
+...
+</pre>
+
+<p>Unlike <code>except</code>, several <code>except*</code> clauses can run for the same <code>try</code>, and the exceptions that no clause handles are raised again at the end, as a new group. <code>asyncio.TaskGroup</code> uses this mechanism to report the failures of several concurrent tasks.</p>
+
+<h2 id="with">The <code>with</code> statement</h2>
+
+<p>Many resources must be released whatever happens: files, locks, network connections, transactions. <code>with</code> packages the pattern <code>try/finally</code> into an object, the <strong>context manager</strong>, with two methods:</p>
+
+<pre class="py" title="What with does, simplified.">
+manager = open(path)
+f = manager.__enter__()            # the value bound by "as"
+try:
+    data = f.read()                # the body
+except BaseException as error:
+    if not manager.__exit__(type(error), error, error.__traceback__):
+        raise                      # __exit__ returned false: propagate
+else:
+    manager.__exit__(None, None, None)
+</pre>
+
+<p><code>__exit__</code> receives the exception, if there was one, and its return value decides its fate: a true value <em>suppresses</em> it, anything else lets it continue. The bytecode is exactly that:</p>
+
+<pre class="dis" title="A with statement in bytecode." fn="read">
+def read(path):
+    with open(path) as f:
+        return f.read()
+</pre>
+
+<p><code>LOAD_SPECIAL</code> looks up <code>__exit__</code> and <code>__enter__</code> on the <em>type</em> of the object, as with every special method, and the <code>__exit__</code> method is kept on the stack for later. On the normal path, after the body, it is called with three <code>None</code>. If the body raises, the exception table sends execution to <code>L3</code>, where <code>WITH_EXCEPT_START</code> calls <code>__exit__</code> with the exception, and <code>TO_BOOL</code> plus <code>POP_JUMP_IF_TRUE</code> decide whether to swallow it or re-raise it.</p>
+
+<p>Writing a context manager as a class is direct:</p>
+
+<pre class="py" data-run title="A context manager class that measures time.">
+import time
+
+class Stopwatch:
+    def __init__(self, label):
+        self.label = label
+
+    def __enter__(self):
+        self.start = time.perf_counter()
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        self.elapsed = time.perf_counter() - self.start
+        status = "failed" if exc_type else "ok"
+        print(f"{self.label}: {self.elapsed * 1000:.2f} ms ({status})")
+        return False          # never suppress exceptions
+
+with Stopwatch("squares"):
+    total = sum(n * n for n in range(200_000))
+
+try:
+    with Stopwatch("division"):
+        1 / 0
+except ZeroDivisionError:
+    print("the exception went through __exit__ and reached us")
+</pre>
+
+<h2 id="contextlib">The <code>contextlib</code> module</h2>
+
+<p><code>@contextlib.contextmanager</code> turns a generator into a context manager: the code before the <code>yield</code> is <code>__enter__</code>, the yielded value is the one bound by <code>as</code>, and the code after the <code>yield</code> is <code>__exit__</code>. If the body raises an exception, it is raised <em>at</em> the <code>yield</code> (with <code>gen.throw()</code>, as in the previous chapter), so a <code>try/finally</code> around the <code>yield</code> cleans up in every case:</p>
+
+<pre class="pycon" title="A context manager written as a generator." data-fresh>
+>>> from contextlib import contextmanager
+>>> @contextmanager
+... def tag(name):
+...     print(f"<{name}>")
+...     try:
+...         yield name
+...     finally:
+...         print(f"</{name}>")
+...
+>>> with tag("p") as t:
+...     print("inside", t)
+...
+</pre>
+
+<ul>
+  <li><code>contextlib.suppress(FileNotFoundError)</code> ignores the listed exceptions: a readable replacement for <code>try/except: pass</code>.</li>
+  <li><code>contextlib.closing(obj)</code> calls <code>obj.close()</code> at the end, for objects that have <code>close</code> but are not context managers.</li>
+  <li><code>contextlib.ExitStack</code> manages a number of context managers that is only known at run time (for example, opening a list of files) and releases them in reverse order, even if one of the openings fails halfway.</li>
+  <li>A single <code>with</code> can hold several managers, in parentheses and on several lines: <code>with (open(a) as src, open(b, "w") as dst):</code>. They are entered from left to right and exited in reverse order.</li>
+</ul>

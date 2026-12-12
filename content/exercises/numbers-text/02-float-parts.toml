@@ -1,0 +1,77 @@
+level = 2
+
+starter = '''
+import struct
+
+
+def float_parts(x):
+    """Return (sign, exponent, fraction) of the IEEE 754 double x."""
+    bits = int.from_bytes(struct.pack(">d", x), "big")
+    ...
+'''
+
+solution = '''
+import struct
+
+
+def float_parts(x):
+    """Return (sign, exponent, fraction) of the IEEE 754 double x."""
+    bits = int.from_bytes(struct.pack(">d", x), "big")
+    sign = bits >> 63
+    biased = (bits >> 52) & 0x7FF
+    fraction = bits & ((1 << 52) - 1)
+    return sign, biased - 1023, fraction
+'''
+
+tests = '''
+def rebuild(sign, exponent, fraction):
+    return (-1) ** sign * (1 + fraction / 2**52) * 2.0 ** exponent
+
+def test_one():
+    assert float_parts(1.0) == (0, 0, 0)
+
+def test_negative_and_powers_of_two():
+    assert float_parts(-2.0) == (1, 1, 0)
+    assert float_parts(0.25) == (0, -2, 0)
+
+def test_fraction_bits():
+    assert float_parts(1.5) == (0, 0, 1 << 51)
+    assert float_parts(-2.5) == (1, 1, 1 << 50)
+
+def test_point_one_is_not_exact():
+    sign, exponent, fraction = float_parts(0.1)
+    assert (sign, exponent) == (0, -4)
+    assert fraction == 0x999999999999A
+
+def test_rebuilds_the_number():
+    for x in (3.141592653589793, -1234.5678, 1e-300, 6.02e23):
+        assert rebuild(*float_parts(x)) == x
+'''
+
+[title]
+en = "Inside a float"
+es = "Dentro de un float"
+
+[statement]
+en = '''
+<p>A double has 64 bits: 1 sign bit, 11 exponent bits (stored with a bias of 1023) and 52 fraction bits. For normal numbers its value is <code>(-1)**sign × (1 + fraction / 2**52) × 2**exponent</code>.</p>
+<p>Write <code>float_parts(x)</code>, which returns the tuple <code>(sign, exponent, fraction)</code> with the exponent already <em>unbiased</em>. The starter code already turns the float into a 64-bit integer: you only need shifts and masks. (You can ignore zeros, subnormals, infinities and NaN.)</p>
+'''
+es = '''
+<p>Un double tiene 64 bits: 1 de signo, 11 de exponente (guardado con un sesgo de 1023) y 52 de fracción. Para los números normales su valor es <code>(-1)**signo × (1 + fraccion / 2**52) × 2**exponente</code>.</p>
+<p>Escribe <code>float_parts(x)</code>, que devuelve la tupla <code>(sign, exponent, fraction)</code> con el exponente ya <em>sin sesgo</em>. El código de partida ya convierte el float en un entero de 64 bits: solo necesitas desplazamientos y máscaras. (Puedes ignorar los ceros, los subnormales, los infinitos y NaN.)</p>
+'''
+
+[hints]
+en = [
+  "The sign is the highest bit: <code>bits &gt;&gt; 63</code>.",
+  "The exponent is the next 11 bits: shift right 52 and keep 11 bits with the mask <code>0x7FF</code>. Then subtract 1023. The fraction is the lowest 52 bits: <code>bits &amp; ((1 &lt;&lt; 52) - 1)</code>.",
+]
+es = [
+  "El signo es el bit más alto: <code>bits &gt;&gt; 63</code>.",
+  "El exponente son los 11 bits siguientes: desplaza 52 a la derecha y quédate con 11 bits con la máscara <code>0x7FF</code>. Después resta 1023. La fracción son los 52 bits más bajos: <code>bits &amp; ((1 &lt;&lt; 52) - 1)</code>.",
+]
+
+[explanation]
+en = '''<p>Look at the fraction of 0.1: <code>0x999999999999A</code>. The pattern 1001 1001… is the binary expansion of 1/10, which never ends; the final <code>A</code> (1010) is the rounding of the last bit. That last rounded bit is the whole “0.1 + 0.2” story. <code>float.hex()</code> shows the same information: <code>(0.1).hex()</code> is <code>'0x1.999999999999ap-4'</code>.</p>'''
+es = '''<p>Mira la fracción de 0.1: <code>0x999999999999A</code>. El patrón 1001 1001… es el desarrollo binario de 1/10, que no termina nunca; la <code>A</code> final (1010) es el redondeo del último bit. Ese último bit redondeado es toda la historia de «0.1 + 0.2». <code>float.hex()</code> enseña la misma información: <code>(0.1).hex()</code> es <code>'0x1.999999999999ap-4'</code>.</p>'''

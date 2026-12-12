@@ -1,0 +1,64 @@
+level = 1
+
+starter = '''
+class Countdown:
+    def __init__(self, start):
+        self.start = start
+
+    def __iter__(self):
+        ...
+'''
+
+solution = '''
+class Countdown:
+    def __init__(self, start):
+        self.start = start
+
+    def __iter__(self):
+        n = self.start
+        while n > 0:
+            yield n
+            n -= 1
+'''
+
+tests = '''
+def test_counts_down():
+    assert list(Countdown(3)) == [3, 2, 1]
+
+def test_can_be_iterated_twice():
+    c = Countdown(2)
+    assert (list(c), list(c)) == ([2, 1], [2, 1])
+
+def test_independent_iterators():
+    c = Countdown(3)
+    a, b = iter(c), iter(c)
+    assert (next(a), next(a), next(b)) == (3, 2, 3)
+
+def test_zero_is_empty():
+    assert list(Countdown(0)) == []
+
+def test_works_with_builtins():
+    assert sum(Countdown(4)) == 10 and 2 in Countdown(4)
+'''
+
+[title]
+en = "An iterable you can reuse"
+es = "Un iterable reutilizable"
+
+[statement]
+en = '''
+<p>Unlike the <code>Countdown</code> of the chapter, which is used up after one pass, this <code>Countdown(start)</code> must behave like a list: every <code>for</code> over it counts again from <code>start</code> down to 1, and two loops over the same object do not interfere with each other.</p>
+<p>Implement <code>__iter__</code>. You do not need <code>__next__</code>.</p>
+'''
+es = '''
+<p>A diferencia del <code>Countdown</code> del capítulo, que se gasta tras una pasada, este <code>Countdown(start)</code> debe comportarse como una lista: cada <code>for</code> sobre él cuenta de nuevo desde <code>start</code> hasta 1, y dos bucles sobre el mismo objeto no se estorban.</p>
+<p>Implementa <code>__iter__</code>. No necesitas <code>__next__</code>.</p>
+'''
+
+[hints]
+en = ["<code>__iter__</code> must return a <em>new</em> iterator each time. If you write it as a generator function (with <code>yield</code>), every call creates a new generator with its own <code>n</code>."]
+es = ["<code>__iter__</code> debe devolver un iterador <em>nuevo</em> cada vez. Si lo escribes como función generadora (con <code>yield</code>), cada llamada crea un generador nuevo con su propia <code>n</code>."]
+
+[explanation]
+en = '''<p>This splits the roles of the protocol: <code>Countdown</code> is the <em>iterable</em> (it only stores the configuration) and each generator created by <code>__iter__</code> is an <em>iterator</em> with its own position. It is the same design as <code>list</code> and <code>list_iterator</code>, or <code>range</code> and <code>range_iterator</code>. The <code>in</code> test works without <code>__contains__</code> because Python falls back to iterating and comparing.</p>'''
+es = '''<p>Así se reparten los papeles del protocolo: <code>Countdown</code> es el <em>iterable</em> (solo guarda la configuración) y cada generador creado por <code>__iter__</code> es un <em>iterador</em> con su propia posición. Es el mismo diseño que <code>list</code> y <code>list_iterator</code>, o <code>range</code> y <code>range_iterator</code>. El test con <code>in</code> funciona sin <code>__contains__</code> porque Python recurre a iterar y comparar.</p>'''

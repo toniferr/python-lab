@@ -1,0 +1,162 @@
+<!--meta {
+  "slug": "contenedores-y-hashing",
+  "title": "Contenedores y hashing",
+  "headline": "Lo que cuestan de verdad las listas, los dicts y los sets",
+  "dek": "Una lista es un array dinámico; un dict y un set son tablas hash. Esas dos estructuras de datos explican el coste de cada operación que haces con ellos, por qué algunos objetos no pueden ser claves de un diccionario y por qué los dicts recuerdan el orden de inserción.",
+  "goals": [
+    "El coste (complejidad) de las operaciones habituales sobre <code>list</code>, <code>tuple</code>, <code>dict</code> y <code>set</code>.",
+    "Cómo crece un array dinámico, y por qué <code>append</code> es barato pero <code>insert(0, x)</code> no.",
+    "Tablas hash: el contrato entre <code>__hash__</code> y <code>__eq__</code>, y por qué los objetos mutables no son hashables.",
+    "Los contenedores especializados de <code>collections</code>: <code>deque</code>, <code>Counter</code>, <code>defaultdict</code>, <code>OrderedDict</code>."
+  ]
+} -->
+
+<p>Elegir el contenedor adecuado es la primera decisión de rendimiento de casi cualquier programa, y Python hace fácil elegir mal sin darse cuenta: <code>x in my_list</code> y <code>x in my_set</code> se leen igual, pero uno inspecciona todos los elementos y el otro va directo a la respuesta. Este capítulo abre los contenedores integrados para ver qué hace cada operación.</p>
+
+<h2 id="list">Las listas son arrays dinámicos</h2>
+
+<p>Una <code>list</code> no es una lista enlazada. Es un array contiguo de <em>referencias</em> (punteros a objetos) con algo de capacidad libre al final. Eso hace inmediato el acceso por índice <code>a[i]</code>, y determina todo lo demás:</p>
+
+<ul>
+  <li><code>append</code> escribe en la capacidad libre. Cuando se agota, la lista pide un bloque mayor (alrededor de un 12,5 % más, y un poco más) y copia las referencias. Como los redimensionados son raros, el coste <em>amortizado</em> de <code>append</code> es constante.</li>
+  <li><code>insert(0, x)</code> y <code>pop(0)</code> tienen que desplazar una posición todas las demás referencias: su coste es proporcional a la longitud.</li>
+  <li><code>x in a</code>, <code>a.index(x)</code> y <code>a.remove(x)</code> comparan elemento a elemento: lineal.</li>
+</ul>
+
+<pre class="pycon" title="La capacidad crece a saltos, no de elemento en elemento.">
+>>> import sys
+>>> sizes = []
+>>> items = []
+>>> for n in range(20):
+...     sizes.append(sys.getsizeof(items))
+...     items.append(n)
+...
+>>> sizes
+</pre>
+
+<p>El tamaño salta solo de vez en cuando: entre salto y salto, los append rellenan capacidad que ya estaba reservada. Cada casilla cuesta 8 bytes (un puntero); los objetos viven en otra parte, y por eso una lista puede contener cualquier cosa, y por eso una lista de un millón de enteros pequeños usa mucha más memoria que un array de NumPy o un <code>array.array</code>, que guardan los valores en bruto.</p>
+
+<aside class="note"><p>Si necesitas añadir y quitar por los dos extremos, usa <code>collections.deque</code>: una lista enlazada de bloques con <code>appendleft</code> y <code>popleft</code> en tiempo constante. Es la estructura natural para colas y para guardar «los últimos N» elementos (<code>deque(maxlen=N)</code>).</p></aside>
+
+<h2 id="tuple">Tuplas: registros fijos</h2>
+
+<p>Una <code>tuple</code> es un array inmutable: se crea con su tamaño definitivo y nunca cambia. Es el tipo natural para registros de forma fija (un punto, una fecha, una fila de una base de datos) y para devolver varios valores desde una función. El empaquetado y desempaquetado la hacen casi invisible:</p>
+
+<pre class="pycon" title="Empaquetar, desempaquetar y destinos con asterisco.">
+>>> point = 3, 4
+>>> x, y = point
+>>> first, *middle, last = range(6)
+>>> first, middle, last
+>>> a, b = 1, 2
+>>> a, b = b, a
+>>> a, b
+</pre>
+
+<p>Ser inmutable tiene dos ventajas prácticas: una tupla se puede compartir sin miedo a que cambie y, si sus elementos son hashables, la propia tupla es hashable, así que puede ser clave de un diccionario, por ejemplo una coordenada <code>(fila, columna)</code>.</p>
+
+<h2 id="hashing">Tablas hash en una página</h2>
+
+<p>Un <code>dict</code> y un <code>set</code> encuentran un elemento sin mirar los demás. El truco es una <strong>función hash</strong>: <code>hash(clave)</code> convierte la clave en un entero, y ese entero, reducido al tamaño de la tabla, dice en qué casilla mirar. Si la casilla contiene otra clave (una <em>colisión</em>), la tabla prueba otras casillas siguiendo una secuencia fija (<em>sondeo</em>) hasta encontrar la clave o una casilla vacía.</p>
+
+<p>Para que esto funcione, las claves tienen que respetar un contrato:</p>
+
+<ol>
+  <li>si <code>a == b</code>, entonces <code>hash(a) == hash(b)</code> (las claves iguales tienen que caer en el mismo sitio);</li>
+  <li>el hash de un objeto no puede cambiar mientras está en una tabla.</li>
+</ol>
+
+<p>La segunda regla es la razón de que los contenedores mutables <strong>no sean hashables</strong>: si pudieras usar una lista como clave y después añadirle elementos, su hash cambiaría y el dict la buscaría para siempre en la casilla equivocada. Python lo impide:</p>
+
+<pre class="pycon" title="Hashables y no hashables.">
+>>> hash(42), hash(True), hash((1, 2)) == hash((1, 2))
+>>> {[1, 2]: "list as key"}
+>>> {(1, [2]): "tuple containing a list"}
+</pre>
+
+<p>Los enteros tienen como hash su propio valor (reducido módulo el primo de Mersenne 2<sup>61</sup>−1), y <code>hash(1) == hash(1.0) == hash(True)</code>, como exige la regla 1, porque <code>1 == 1.0 == True</code>. Eso tiene una consecuencia sorprendente: <code>{1: "a", True: "b"}</code> es un diccionario con una sola clave.</p>
+
+<aside class="pitfall"><p>Los hashes de las cadenas están <strong>aleatorizados</strong> por proceso (<abbr>PEP</abbr> 456): <code>hash("abc")</code> da un número distinto cada vez que arrancas Python, salvo que fijes <code>PYTHONHASHSEED</code>. Es una defensa contra ataques que envían miles de claves diseñadas para colisionar. Nunca guardes hashes ni dependas del orden de iteración de un <code>set</code> de cadenas: puede cambiar de una ejecución a otra.</p></aside>
+
+<p>Si defines <code>__eq__</code> en una clase, Python pone su <code>__hash__</code> a <code>None</code> (haciéndola no hashable) salvo que definas también <code>__hash__</code>, precisamente para proteger el contrato. Recuerda la regla: <em>usa en el hash lo que comparas</em>, con los mismos campos.</p>
+
+<h2 id="dict">Diccionarios: compactos y ordenados</h2>
+
+<p>El <code>dict</code> es la estructura de datos más importante de CPython: los espacios de nombres de los módulos, los atributos de tus objetos y los argumentos por nombre son dicts. Desde Python 3.7 el lenguaje garantiza que los dicts conservan el <strong>orden de inserción</strong>. No era un objetivo de diseño: fue un efecto secundario de una disposición más compacta, propuesta por Raymond Hettinger e implementada en CPython 3.6, que resultó tan cómoda que se convirtió en garantía.</p>
+
+<aside class="hood"><p>Un dict moderno son dos arrays. El primero, pequeño, es la tabla hash propiamente dicha: solo guarda <em>índices</em> (de 1, 2, 4 u 8 bytes cada uno, según el tamaño). El segundo guarda las entradas <code>(hash, clave, valor)</code> en orden de inserción, una tras otra. Una búsqueda calcula el hash de la clave, sondea la tabla de índices y sigue el índice hasta la entrada. Iterar solo recorre el array de entradas, así que el orden es el de inserción, y la memoria es mucho menor que en la disposición antigua, que dejaba vacío un tercio de casillas de 24 bytes.</p>
+<p>El sondeo no es lineal: CPython usa la recurrencia <code>i = (5*i + 1 + perturb) mod tamaño</code>, con <code>perturb</code> inicializado con el hash completo y desplazado 5 bits a la derecha en cada paso, para que también participen los bits altos del hash. Los sets usan una estrategia distinta, con algo de sondeo lineal primero, porque están optimizados para comprobar pertenencia.</p></aside>
+
+<p>Las consecuencias del día a día: buscar, insertar y borrar es constante en promedio; <code>clave in d</code> es constante; iterar sobre <code>d</code>, <code>d.keys()</code>, <code>d.values()</code> o <code>d.items()</code> sigue el orden de inserción. Las vistas que devuelven <code>keys()</code> e <code>items()</code> están vivas y admiten operaciones de conjuntos:</p>
+
+<pre class="pycon" title="Orden, vistas y operaciones de conjuntos sobre las claves.">
+>>> stock = {"pears": 3, "apples": 5}
+>>> stock["figs"] = 0
+>>> list(stock)
+>>> stock.keys() & {"apples", "kiwis"}
+>>> {name: n for name, n in stock.items() if n}
+>>> stock | {"kiwis": 7}
+</pre>
+
+<h2 id="set">Sets</h2>
+
+<p>Un <code>set</code> es una tabla hash sin valores: sin orden, sin duplicados, con pertenencia en tiempo constante y las operaciones de la teoría de conjuntos: unión <code>|</code>, intersección <code>&amp;</code>, diferencia <code>-</code> y diferencia simétrica <code>^</code>. Su hermano inmutable, <code>frozenset</code>, es hashable, así que puede ser elemento de otro set o clave de un diccionario.</p>
+
+<pre class="py" data-run title="La pertenencia en una lista es lineal; en un set, constante.">
+import time
+
+data_list = list(range(200_000))
+data_set = set(data_list)
+targets = range(199_000, 200_000)
+
+start = time.perf_counter()
+hits = sum(t in data_list for t in targets)
+mid = time.perf_counter()
+hits_set = sum(t in data_set for t in targets)
+end = time.perf_counter()
+
+print(f"list: {hits} hits in {(mid - start) * 1000:8.1f} ms")
+print(f"set:  {hits_set} hits in {(end - mid) * 1000:8.1f} ms")
+</pre>
+
+<h2 id="complexity">La tabla de costes</h2>
+
+<p>Costes medios, con <em>n</em> el tamaño del contenedor. Memorizar esta tabla es una de las cosas más rentables que puedes hacer como programador de Python:</p>
+
+<table>
+  <thead><tr><th>Operación</th><th><code>list</code></th><th><code>deque</code></th><th><code>dict</code> / <code>set</code></th></tr></thead>
+  <tbody>
+    <tr><td>índice <code>c[i]</code></td><td>O(1)</td><td>O(n) en el centro</td><td>–</td></tr>
+    <tr><td>añadir al final</td><td>O(1) amortizado</td><td>O(1)</td><td>O(1) (insertar)</td></tr>
+    <tr><td>añadir / quitar al principio</td><td>O(n)</td><td>O(1)</td><td>–</td></tr>
+    <tr><td><code>x in c</code></td><td>O(n)</td><td>O(n)</td><td>O(1)</td></tr>
+    <tr><td>quitar un elemento dado</td><td>O(n)</td><td>O(n)</td><td>O(1)</td></tr>
+    <tr><td>ordenar</td><td>O(n log n)</td><td>–</td><td>–</td></tr>
+    <tr><td>iterar</td><td>O(n)</td><td>O(n)</td><td>O(n)</td></tr>
+  </tbody>
+</table>
+
+<p>La ordenación, por cierto, es <strong>Timsort</strong> (Tim Peters, 2002; sustituido en 3.11 por su variante <em>Powersort</em>, con una política de mezcla mejor): detecta los tramos de los datos que ya están ordenados, así que es lineal con listas casi ordenadas, y es <em>estable</em>, lo que permite ordenar por varias claves en pasadas sucesivas.</p>
+
+<h2 id="collections">El módulo <code>collections</code></h2>
+
+<p>Cuatro contenedores especializados resuelven problemas recurrentes con menos código y menos bugs que hacerlo a mano:</p>
+
+<pre class="pycon" title="Counter, defaultdict, deque y OrderedDict.">
+>>> from collections import Counter, defaultdict, deque, OrderedDict
+>>> Counter("mississippi").most_common(2)
+>>> by_length = defaultdict(list)
+>>> for word in ["ox", "cat", "dog", "emu", "yak", "eagle"]:
+...     by_length[len(word)].append(word)
+...
+>>> dict(by_length)
+>>> recent = deque(maxlen=3)
+>>> for page in ["home", "docs", "lab", "blog"]:
+...     recent.append(page)
+...
+>>> recent
+>>> cache = OrderedDict(a=1, b=2, c=3)
+>>> cache.move_to_end("a")
+>>> list(cache)
+</pre>
+
+<p><code>Counter</code> cuenta cosas hashables y admite aritmética entre contadores. <code>defaultdict</code> llama a una fábrica (<code>list</code>, <code>int</code>, <code>set</code>…) la primera vez que se usa una clave que falta, lo que elimina el baile de «if clave not in d: d[clave] = []». <code>deque(maxlen=N)</code> descarta por el otro extremo cuando está lleno. Y <code>OrderedDict</code>, aunque ahora todos los dicts estén ordenados, conserva algo útil: <code>move_to_end</code> y <code>popitem(last=False)</code>, las dos operaciones de una caché LRU, que construirás en un ejercicio.</p>

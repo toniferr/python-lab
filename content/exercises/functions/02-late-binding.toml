@@ -1,0 +1,50 @@
+level = 1
+
+starter = '''
+def make_multipliers(n):
+    """Return [f0, f1, ..., f(n-1)] where fi(x) == x * i."""
+    return [lambda x: x * i for i in range(n)]
+'''
+
+solution = '''
+def make_multipliers(n):
+    """Return [f0, f1, ..., f(n-1)] where fi(x) == x * i."""
+    return [lambda x, i=i: x * i for i in range(n)]
+
+# Alternatives:
+#   from functools import partial; import operator
+#   return [partial(operator.mul, i) for i in range(n)]
+'''
+
+tests = '''
+def test_each_function_multiplies_by_its_own_index():
+    fs = make_multipliers(4)
+    assert [f(10) for f in fs] == [0, 10, 20, 30]
+
+def test_length():
+    assert len(make_multipliers(7)) == 7
+
+def test_works_later_too():
+    fs = make_multipliers(3)
+    assert fs[1](fs[2](5)) == 10
+'''
+
+[title]
+en = "Fix the late binding"
+es = "Arregla el enlace tardío"
+
+[statement]
+en = '''
+<p><code>make_multipliers(n)</code> should return <code>n</code> functions where the function at position <code>i</code> multiplies its argument by <code>i</code>. All of them multiply by <code>n - 1</code> instead. Fix it, keeping a single line if you can.</p>
+'''
+es = '''
+<p><code>make_multipliers(n)</code> debería devolver <code>n</code> funciones en las que la de la posición <code>i</code> multiplica su argumento por <code>i</code>. Pero todas multiplican por <code>n - 1</code>. Arréglalo, en una sola línea si puedes.</p>
+'''
+
+[hints]
+en = ["The lambdas read <code>i</code> when they are <em>called</em>. Default values, on the other hand, are evaluated when the function is <em>created</em>."]
+es = ["Las lambdas leen <code>i</code> cuando se las <em>llama</em>. Los valores por defecto, en cambio, se evalúan cuando la función se <em>crea</em>."]
+
+[explanation]
+en = '''<p><code>i=i</code> creates a parameter whose default is the value of <code>i</code> at that moment, frozen in the function's <code>__defaults__</code>. The drawback is that the caller could pass a second argument by mistake; <code>functools.partial(operator.mul, i)</code> avoids that and its <code>repr</code> shows the bound value, which helps when debugging.</p>'''
+es = '''<p><code>i=i</code> crea un parámetro cuyo valor por defecto es el valor de <code>i</code> en ese momento, congelado en <code>__defaults__</code> de la función. El inconveniente es que quien llama podría pasar un segundo argumento por error; <code>functools.partial(operator.mul, i)</code> lo evita y su <code>repr</code> muestra el valor ligado, lo que ayuda al depurar.</p>'''

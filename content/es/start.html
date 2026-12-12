@@ -1,0 +1,28 @@
+<!--meta {"title": "Empieza aquí", "dek": "Qué es python-lab, cómo está organizado y cómo sacarle partido: leer, ejecutar, romper cosas y mirar qué hace CPython con tu código."} -->
+<header class="page-head">
+  <p class="kicker">Empieza aquí</p>
+  <h1>Python por dentro</h1>
+  <p class="lead">Mucha gente escribe Python durante años sin ver nunca la máquina que hay debajo. Este manual va al revés: cada tema se explica junto con <em>lo que CPython hace con él</em>: qué objetos crea, qué bytecode emite, cuánto cuesta. Eso es lo que separa a quien usa el lenguaje de quien lo domina como ingeniero.</p>
+</header>
+
+<h2>Tres maneras de entrar</h2>
+
+<ul class="howto">
+  <li><strong>Teoría</strong> Capítulos escritos como un manual técnico, con listados numerados. Las sesiones del intérprete y los desensamblados que ves se generaron ejecutándolos con CPython 3.14 al construir la web: lo que lees es lo que obtienes.</li>
+  <li><strong>Práctica</strong> Cada capítulo termina con ejercicios que se corrigen solos: escribes el código, pulsas <kbd>Pasar tests</kbd> y una batería de tests te dice exactamente qué falla. Pistas y una solución comentada, cuando las necesites.</li>
+  <li><strong>El Lab</strong> Un editor conectado a un CPython de verdad que se ejecuta en tu navegador y que además te enseña <em>cómo</em> entiende tu programa: tokens, árbol sintáctico, tabla de símbolos, bytecode e incluso las instrucciones que especializa mientras se ejecuta.</li>
+</ul>
+
+<p>No se instala nada ni se envía nada a ningún sitio: Python (<a href="https://pyodide.org/">Pyodide</a>, CPython compilado a WebAssembly) se descarga una vez, unos 13 MB, y se ejecuta en tu máquina. Tus borradores y tu progreso se guardan en este navegador.</p>
+
+<h2>Contenido</h2>
+
+<!--chapters-->
+
+<h2>Cómo leerlo</h2>
+
+<p>Los capítulos se apoyan unos en otros, pero cada uno se puede leer por separado. El capítulo 0 es el mapa: sigue un programa desde el texto que escribes hasta las instrucciones que ejecuta el intérprete, y presenta el vocabulario (token, AST, objeto código, frame, bytecode) que el resto del manual usa en sus recuadros <em>Bajo el capó</em>.</p>
+
+<p>Una costumbre que funciona: lee una sección, ejecuta sus listados y luego cámbialos hasta romperlos. Un <code>TypeError</code> que has provocado tú enseña más que diez que solo has leído. Cuando algo te sorprenda, llévalo al <a href="@lab">Lab</a> y mira su bytecode.</p>
+
+<p class="cta-row"><a class="btn primary" href="@ch:execution">Capítulo 0: Cómo ejecuta Python tu código →</a></p>

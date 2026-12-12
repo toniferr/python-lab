@@ -1,0 +1,18 @@
+{
+  "base_url": "https://toniferr.github.io/python-lab/",
+  "author": "Antonio Ferreiro",
+  "author_url": "https://toniferr.github.io/",
+  "langs": ["en", "es"],
+  "default_lang": "en",
+  "parts": [
+    {
+      "id": "part-1",
+      "chapters": ["execution", "objects", "numbers-text", "collections", "functions", "iteration", "errors"]
+    }
+  ],
+  "splash": [
+    {"code": "total = price * (1 + tax)", "env": {"price": 20, "tax": 0.25}},
+    {"code": "area = pi * r ** 2", "env": {"pi": 3.14159, "r": 2}},
+    {"code": "size = len(word) * 2", "env": {"word": "python"}}
+  ]
+}

@@ -1,0 +1,187 @@
+<!--meta {
+  "slug": "how-python-runs-your-code",
+  "title": "How Python runs your code",
+  "headline": "From text to a running program",
+  "dek": "Python is often called “interpreted”, but CPython compiles every program before running it. This chapter follows one program through every stage, from characters to tokens, tree, bytecode and the loop that executes it, and gives you the tools to watch each one.",
+  "goals": [
+    "The stages of CPython's pipeline and the standard module that lets you inspect each one.",
+    "Why indentation, scopes and <code>SyntaxError</code> are decided <em>before</em> anything runs.",
+    "What a code object and a frame are, and how a stack machine evaluates an expression.",
+    "How the adaptive interpreter specialises bytecode while your program runs."
+  ]
+} -->
+
+<p>Type <code>python app.py</code> and, a fraction of a second later, your program is running. In between, CPython has done a surprising amount of work, and almost all of it is visible from Python itself. Understanding that work is not trivia: it explains error messages that otherwise look arbitrary, why some code is faster than other code that looks identical, and what you are really doing when you write a function.</p>
+
+<h2 id="pipeline">Compiled <em>and</em> interpreted</h2>
+
+<p>The question “is Python compiled or interpreted?” has a precise answer: CPython, the reference implementation, <strong>compiles</strong> your source into <em>bytecode</em> for a virtual machine, and then <strong>interprets</strong> that bytecode. The compilation is fast and automatic, so you rarely notice it, but it is a real compiler with classic stages:</p>
+
+<pre class="text" title="The stages of CPython, and the standard module that shows each one.">
+source text ──► tokenizer ──► parser ──► AST ──► symbol table ──► compiler ──► code objects ──► evaluation loop
+  (str)        tokenize                 ast       symtable           (CFG,        dis, .pyc        (frames, value
+                                                                    optimizer)                      stack, ceval)
+</pre>
+
+<p>Each arrow is a translation into a more structured form. The useful thing about CPython is that it exposes every one of them as a standard module, so you can stop the pipeline at any stage and look. In the <a href="@lab">Lab</a> each stage is a tab; here we take them in order, with a tiny program as a guinea pig.</p>
+
+<aside class="note"><p>Other implementations make other choices. PyPy compiles hot loops to machine code with a tracing JIT; MicroPython compiles to its own compact bytecode for microcontrollers. Everything in this manual refers to <strong>CPython 3.14</strong>, the version that runs on this page.</p></aside>
+
+<h2 id="tokens">Stage 1 · Characters become tokens</h2>
+
+<p>The <em>tokenizer</em> (or lexer) reads the text character by character and groups it into <strong>tokens</strong>: names, numbers, strings, operators. It knows nothing about grammar: for it, <code>x = = 1</code> is just a sequence of valid tokens. The <code>tokenize</code> module shows the same tokens the interpreter sees:</p>
+
+<pre class="pycon" title="The tokens of a one-line program.">
+>>> import io, tokenize
+>>> src = "total = price * (1 + tax)\n"
+>>> for tok in tokenize.generate_tokens(io.StringIO(src).readline):
+...     print(tokenize.tok_name[tok.exact_type], repr(tok.string))
+</pre>
+
+<p>Spaces have disappeared (they only separate tokens), and each operator has its own exact type: <code>STAR</code>, <code>LPAR</code>, <code>PLUS</code>. Things get more interesting with a block, because this is where Python's best-known feature lives: <strong>indentation is turned into tokens</strong>.</p>
+
+<pre class="pycon" title="Indentation becomes INDENT and DEDENT tokens.">
+>>> src = "if ready:\n    go()\nstop()\n"
+>>> [tokenize.tok_name[t.type] for t in tokenize.generate_tokens(io.StringIO(src).readline)]
+</pre>
+
+<p>The tokenizer keeps a stack of indentation levels. When a line starts further right than the top of the stack, it emits <code>INDENT</code>; when it goes back, one <code>DEDENT</code> per level closed. For the parser, <code>INDENT</code> and <code>DEDENT</code> are exactly what <code>{</code> and <code>}</code> are in C. That is why an <code>IndentationError</code> (“unindent does not match any outer indentation level”) is an error of this stage: the tokenizer cannot find the level you are returning to.</p>
+
+<aside class="hood"><p>CPython's real tokenizer is written in C (<code>Parser/lexer/</code>). Since Python 3.12 the <code>tokenize</code> module uses that same C tokenizer instead of a pure-Python copy, so what you see here is exactly what the interpreter uses. F-strings are tokenized too since 3.12 (<abbr>PEP</abbr> 701): <code>FSTRING_START</code>, <code>FSTRING_MIDDLE</code>, <code>FSTRING_END</code>, with ordinary tokens for the expressions inside the braces.</p></aside>
+
+<h2 id="ast">Stage 2 · Tokens become a tree</h2>
+
+<p>The <em>parser</em> checks the tokens against Python's grammar and builds an <strong>abstract syntax tree</strong> (AST): a tree of nodes in which structure is explicit and everything superfluous has gone. Parentheses, for instance, do not survive: they only served to shape the tree.</p>
+
+<pre class="pycon" title="The AST of the same line.">
+>>> import ast
+>>> print(ast.dump(ast.parse("total = price * (1 + tax)"), indent=2))
+</pre>
+
+<p>Read it bottom-up: the addition is a <code>BinOp</code> with <code>op=Add()</code>, it is the right operand of a multiplication, and the result is assigned to a <code>Name</code> in <code>Store</code> context. The <code>ctx</code> attribute already tells the compiler whether a name is read (<code>Load</code>), written (<code>Store</code>) or deleted (<code>Del</code>).</p>
+
+<p>This is the stage where a <code>SyntaxError</code> is born. The tokens of <code>x = = 1</code> are fine; the grammar is not:</p>
+
+<pre class="pycon" title="The parser rejects what the tokenizer accepted.">
+>>> ast.parse("x = = 1")
+</pre>
+
+<aside class="history"><p>Until Python 3.8, CPython used an LL(1) parser generator written by Guido van Rossum in 1990. In 2020 Guido, Pablo Galindo and Lysandros Nikolaou replaced it with a <strong>PEG</strong> parser (<abbr>PEP</abbr> 617, Python 3.9). PEG grammars can look ahead as far as needed, which made possible the <code>match</code> statement and parenthesised context managers, and much better error messages.</p></aside>
+
+<p>The tree is also the point where many tools plug in: linters, formatters, type checkers and pytest itself (which rewrites the <code>assert</code> nodes of your tests to show the values that failed) work on the AST. You will do it yourself in the exercises.</p>
+
+<h2 id="symtable">Stage 3 · Deciding what each name means</h2>
+
+<p>Before emitting a single instruction, the compiler walks the tree and builds a <strong>symbol table</strong>: for each scope (module, function, class…) and each name, it decides whether it is local, global, a parameter, or a <em>free</em> variable that belongs to an enclosing function. This is decided <strong>statically</strong>, by looking at the text, not while the program runs. And it has a famous consequence:</p>
+
+<pre class="pycon" title="A local decided at compile time.">
+>>> count = 0
+>>> def bump():
+...     count = count + 1
+...
+>>> bump()
+</pre>
+
+<p>Because <code>count</code> is <em>assigned</em> somewhere in <code>bump</code>, the symbol table marks it as local to the whole function, including the line that reads it before assigning. At run time the local slot is still empty: <code>UnboundLocalError</code>. The <code>symtable</code> module shows the decision:</p>
+
+<pre class="pycon" title="The symbol table agrees.">
+>>> import symtable
+>>> table = symtable.symtable("count = 0\ndef bump():\n    count = count + 1\n", "<demo>", "exec")
+>>> [child.get_name() for child in table.get_children()]
+>>> bump_table = table.get_children()[1]
+>>> bump_table.lookup("count").is_local(), bump_table.lookup("count").is_global()
+</pre>
+
+<p>Two scopes hang from the module: <code>bump</code>, and an <em>annotation scope</em> called <code>__annotate__</code>. Since Python 3.14, annotations are evaluated lazily (<abbr>PEP</abbr> 649): the compiler wraps them in a little function of their own, which only runs if someone asks for them. Even a module without annotations gets the scope ready.</p>
+
+<p>Chapter 4 explores scopes, <code>global</code>, <code>nonlocal</code> and closures in depth. For now the important idea is that <em>the scope of a name is a property of the source code</em>, fixed by the compiler.</p>
+
+<h2 id="bytecode">Stage 4 · The tree becomes bytecode</h2>
+
+<p>The compiler now translates the tree into <strong>bytecode</strong>: instructions for a virtual machine. It produces one <strong>code object</strong> per block that can be executed on its own: the module, each function, each class body, each lambda and each generator expression. You can trigger this stage by hand with <code>compile()</code>:</p>
+
+<pre class="pycon" title="compile() returns a code object.">
+>>> code = compile("total = price * (1 + tax)", "<demo>", "exec")
+>>> code
+>>> code.co_names, code.co_consts
+>>> len(code.co_code), code.co_code[:8]
+</pre>
+
+<p>A code object is an immutable bundle: the raw bytecode (<code>co_code</code>), the constants it uses (<code>co_consts</code>), the global and attribute names (<code>co_names</code>), the local variable names (<code>co_varnames</code>), the maximum depth of the value stack, and a table that maps every instruction back to its line and column in the source. The <code>dis</code> module turns the bytes into something readable:</p>
+
+<pre class="dis" title="A function and its bytecode." fn="area">
+def area(width, height):
+    return width * height + 1
+</pre>
+
+<p>Each line of the listing is one instruction: an <em>opcode</em> name and, often, an argument. On the left, the source line it comes from. <code>RESUME</code> marks the start of the function. <code>LOAD_FAST_BORROW_LOAD_FAST_BORROW</code> is a <em>superinstruction</em>: two loads of local variables fused into one to save a trip around the interpreter loop. <code>BINARY_OP</code> carries the operator as its argument, and <code>LOAD_SMALL_INT</code> (new in 3.14) puts a small integer on the stack without even looking at the constants table.</p>
+
+<p>The compiler also optimizes a little. An operation whose operands are all constants is computed once, at compile time (<em>constant folding</em>). But it has to be an operation <em>of the tree</em>, and the tree does not always say what you think:</p>
+
+<pre class="dis" title="Two ways of writing the same product. Only one of them folds." fn="seconds, seconds_folded">
+def seconds(days):
+    return days * 24 * 3600
+
+def seconds_folded(days):
+    return days * (24 * 3600)
+</pre>
+
+<p>In the first function nothing folds. Multiplication is left-associative, so the expression is <code>(days * 24) * 3600</code>, and neither multiplication involves only constants: the program does two multiplications every time. In the second, the parentheses create a subtree made only of constants, and the compiler replaces it with a single <code>LOAD_CONST 86400</code>. (Notice too that <code>24</code> travels in the instruction itself with <code>LOAD_SMALL_INT</code>, while <code>3600</code> is too large and goes to the constants table.) The bytecode is the ultimate authority on what your code actually says.</p>
+
+<h2 id="eval">Stage 5 · The evaluation loop</h2>
+
+<p>CPython's virtual machine is a <strong>stack machine</strong>. Each function call gets a <strong>frame</strong>: a structure that holds its local variables, a pointer to the next instruction, and a <em>value stack</em> where intermediate results live. Instructions take their operands from the top of the stack and leave their result there. This is how <code>area(3, 4)</code> runs, instruction by instruction:</p>
+
+<table>
+  <thead><tr><th>Instruction</th><th>What it does</th><th>Value stack afterwards</th></tr></thead>
+  <tbody>
+    <tr><td><code>LOAD_FAST_BORROW_LOAD_FAST_BORROW (width, height)</code></td><td>push the two locals</td><td><code>3, 4</code></td></tr>
+    <tr><td><code>BINARY_OP (*)</code></td><td>pop two, push the product</td><td><code>12</code></td></tr>
+    <tr><td><code>LOAD_SMALL_INT 1</code></td><td>push the constant</td><td><code>12, 1</code></td></tr>
+    <tr><td><code>BINARY_OP (+)</code></td><td>pop two, push the sum</td><td><code>13</code></td></tr>
+    <tr><td><code>RETURN_VALUE</code></td><td>pop and return to the caller</td><td>(empty)</td></tr>
+  </tbody>
+</table>
+
+<p>The heart of CPython is a giant loop (in <code>Python/ceval.c</code>, generated from the instruction definitions in <code>Python/bytecodes.c</code>) that repeats: fetch the next instruction, jump to its code, execute it, move on. Every Python operation you write ends up as a short trip through that loop. The animation on this site's <a href="@home">home page</a> shows exactly this process with real bytecode.</p>
+
+<aside class="hood"><p>Frames are not only an implementation detail: Python lets you see them. <code>sys._getframe()</code> returns the current frame, with <code>f_locals</code>, <code>f_lineno</code> and <code>f_back</code> (the frame of the caller). A traceback is just that chain of frames printed backwards. Since 3.11, frames live in a contiguous array and are only turned into full objects when someone asks for them, which made calls considerably cheaper.</p></aside>
+
+<h2 id="adaptive">The interpreter that learns</h2>
+
+<p>A generic <code>BINARY_OP</code> does not know what it will add: integers, floats, strings, NumPy arrays… so every time it must check the types and look for the right method. Since 3.11 (<abbr>PEP</abbr> 659, the result of the <em>Faster CPython</em> project led by Mark Shannon), the interpreter is <strong>adaptive</strong>: when an instruction has run a few times, it is <em>quickened</em>, rewritten in place as a specialised version for the types it has actually seen, with a cheap guard that falls back to the generic version if the assumption fails.</p>
+
+<pre class="dis" title="The same function after being called 1,000 times with integers." fn="area" warm="for i in range(1000): area(i, i)">
+def area(width, height):
+    return width * height + 1
+</pre>
+
+<p><code>BINARY_OP</code> has become <code>BINARY_OP_MULTIPLY_INT</code> and <code>BINARY_OP_ADD_INT</code>, and <code>RESUME</code> has become <code>RESUME_CHECK</code>. Same program, faster instructions. In the <a href="@lab">Lab</a>, the <em>Specialized</em> tab does this with your own code. Python 3.13 and 3.14 also ship an experimental <strong>JIT compiler</strong> (copy-and-patch, <abbr>PEP</abbr> 744) that can turn sequences of specialised instructions into machine code. It is disabled by default and does not exist in WebAssembly, but it is built on these same ideas.</p>
+
+<h2 id="pyc">Caching the work: <code>.pyc</code> files</h2>
+
+<p>Compiling is fast, but not free. When you <em>import</em> a module, CPython saves its code objects to disk, serialised with the <code>marshal</code> module, in a <code>__pycache__/module.cpython-314.pyc</code> file. On the next import, if the source has not changed, it loads the bytecode directly and skips stages 1 to 4. The script you run directly (<code>python app.py</code>) is compiled every time and never cached.</p>
+
+<pre class="pycon" title="A .pyc starts with a magic number that changes with every bytecode version.">
+>>> import importlib.util, marshal
+>>> importlib.util.MAGIC_NUMBER
+>>> data = marshal.dumps(compile("print('hi')", "<demo>", "exec"))
+>>> exec(marshal.loads(data))
+</pre>
+
+<p>The magic number explains why bytecode cannot be shared between versions: the instruction set changes in every minor release (3.14 added <code>LOAD_SMALL_INT</code> and the <code>_BORROW</code> loads, for example). Bytecode is an internal detail of each CPython version, not a stable format like Java's.</p>
+
+<h2 id="objects">Code is an object too</h2>
+
+<p>To close the circle: in Python everything is an object, and that includes the results of the compiler. A function is an object that holds a code object (<code>__code__</code>), its global namespace (<code>__globals__</code>), its default values and, if it has one, its closure. <code>def</code> is an executable statement that, at run time, creates that object from a code object that already existed in the module's constants.</p>
+
+<pre class="pycon" title="Inside a function object.">
+>>> def area(width, height):
+...     return width * height + 1
+...
+>>> area.__code__.co_varnames, area.__code__.co_argcount
+>>> area.__code__.co_consts
+>>> area.__globals__ is globals()
+</pre>
+
+<p>With these pieces you now have the map for the whole manual. Every time a later chapter says that something happens “at compile time” or “at run time”, it refers to the stages in this chapter. And every time it opens an <em>Under the hood</em> box, it will be pointing at one of them.</p>

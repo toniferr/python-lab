@@ -1,0 +1,72 @@
+level = 1
+
+starter = '''
+import io
+import tokenize
+
+SKIP = {"NEWLINE", "NL", "INDENT", "DEDENT", "ENDMARKER"}
+
+
+def count_tokens(source):
+    ...
+'''
+
+solution = '''
+import io
+import tokenize
+from collections import Counter
+
+SKIP = {"NEWLINE", "NL", "INDENT", "DEDENT", "ENDMARKER"}
+
+
+def count_tokens(source):
+    counts = Counter()
+    for tok in tokenize.generate_tokens(io.StringIO(source).readline):
+        name = tokenize.tok_name[tok.type]
+        if name not in SKIP:
+            counts[name] += 1
+    return dict(counts)
+'''
+
+tests = '''
+def test_simple_expression():
+    assert count_tokens("x = 1 + 2\n") == {"NAME": 1, "OP": 2, "NUMBER": 2}
+
+def test_strings_and_comments():
+    assert count_tokens("print('hi')  # greet\n") == {"NAME": 1, "OP": 2, "STRING": 1, "COMMENT": 1}
+
+def test_blocks_skip_indentation_tokens():
+    src = "if x:\n    y = 2\n"
+    assert count_tokens(src) == {"NAME": 3, "OP": 2, "NUMBER": 1}
+
+def test_returns_a_dict():
+    assert type(count_tokens("a\n")) is dict
+'''
+
+[title]
+en = "Count the tokens"
+es = "Cuenta los tokens"
+
+[statement]
+en = '''
+<p>Write <code>count_tokens(source)</code>, which tokenizes a string of Python code and returns a dictionary that maps each token type name to how many times it appears. Ignore the tokens that carry no text of their own: <code>NEWLINE</code>, <code>NL</code>, <code>INDENT</code>, <code>DEDENT</code> and <code>ENDMARKER</code>.</p>
+<p>For example, <code class="py">count_tokens("x = 1 + 2\n")</code> returns <code class="py">{"NAME": 1, "OP": 2, "NUMBER": 2}</code>.</p>
+'''
+es = '''
+<p>Escribe <code>count_tokens(source)</code>, que tokeniza una cadena de código Python y devuelve un diccionario que asocia el nombre de cada tipo de token con las veces que aparece. Ignora los tokens que no llevan texto propio: <code>NEWLINE</code>, <code>NL</code>, <code>INDENT</code>, <code>DEDENT</code> y <code>ENDMARKER</code>.</p>
+<p>Por ejemplo, <code class="py">count_tokens("x = 1 + 2\n")</code> devuelve <code class="py">{"NAME": 1, "OP": 2, "NUMBER": 2}</code>.</p>
+'''
+
+[hints]
+en = [
+  "<code>tokenize.generate_tokens</code> needs a <code>readline</code> function: <code>io.StringIO(source).readline</code> is one.",
+  "<code>tokenize.tok_name[tok.type]</code> turns the numeric type into its name. <code>collections.Counter</code> counts for you, but the tests expect a plain <code>dict</code>: <code>dict(counter)</code>.",
+]
+es = [
+  "<code>tokenize.generate_tokens</code> necesita una función <code>readline</code>: <code>io.StringIO(source).readline</code> lo es.",
+  "<code>tokenize.tok_name[tok.type]</code> convierte el tipo numérico en su nombre. <code>collections.Counter</code> cuenta por ti, pero los tests esperan un <code>dict</code> normal: <code>dict(contador)</code>.",
+]
+
+[explanation]
+en = '''<p>Note that the tokenizer reports every operator, including parentheses and <code>=</code>, with the generic type <code>OP</code>; <code>tok.exact_type</code> distinguishes them (<code>EQUAL</code>, <code>PLUS</code>…). Comments are tokens too (<code>COMMENT</code>): the tokenizer keeps them so that tools such as formatters can preserve them, and the parser discards them.</p>'''
+es = '''<p>Fíjate en que el tokenizador informa de todos los operadores, paréntesis e <code>=</code> incluidos, con el tipo genérico <code>OP</code>; <code>tok.exact_type</code> los distingue (<code>EQUAL</code>, <code>PLUS</code>…). Los comentarios también son tokens (<code>COMMENT</code>): el tokenizador los conserva para que herramientas como los formateadores puedan respetarlos, y el parser los descarta.</p>'''

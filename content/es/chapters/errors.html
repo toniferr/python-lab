@@ -1,0 +1,207 @@
+<!--meta {
+  "slug": "errores-y-gestores-de-contexto",
+  "title": "Errores y gestores de contexto",
+  "headline": "Cuando algo sale mal, y recoger después",
+  "dek": "Las excepciones son el canal principal de errores de Python, y no cuestan nada hasta que se lanza una. Los gestores de contexto garantizan que los recursos se liberan pase lo que pase. Los dos se apoyan en la misma maquinaria: la tabla de excepciones de cada objeto código.",
+  "goals": [
+    "La jerarquía de excepciones, y cuáles deberías (y no deberías) capturar.",
+    "El orden exacto de <code>try</code> / <code>except</code> / <code>else</code> / <code>finally</code>, y el estilo EAFP.",
+    "Por qué un bloque <code>try</code> no cuesta nada en CPython: la tabla de excepciones.",
+    "El encadenamiento con <code>raise … from</code>, los grupos de excepciones con <code>except*</code>, y el protocolo de <code>with</code>, <code>contextlib</code> y <code>ExitStack</code>."
+  ]
+} -->
+
+<p>Un error en Python es un objeto: una instancia de una clase derivada de <code>BaseException</code> que sube por la pila de llamadas, frame a frame, hasta que algún <code>except</code> la captura o llega arriba del todo y termina el programa con un traceback. Diseñar cómo se lanzan, se capturan y se traducen los errores es una parte importante de escribir software robusto, y Python te da herramientas precisas para ello.</p>
+
+<h2 id="hierarchy">La jerarquía de excepciones</h2>
+
+<p>Todas las excepciones heredan de <code>BaseException</code>. Justo debajo hay unas pocas que no señalan errores de tu código, sino sucesos que deberían terminar el programa, y después <code>Exception</code>, la madre de todo lo demás:</p>
+
+<pre class="text" title="La parte alta de la jerarquía (resumida).">
+BaseException
+├── BaseExceptionGroup
+├── GeneratorExit          close() sobre un generador
+├── KeyboardInterrupt      Ctrl+C
+├── SystemExit             sys.exit()
+└── Exception
+    ├── ArithmeticError    ZeroDivisionError, OverflowError…
+    ├── LookupError        KeyError, IndexError
+    ├── OSError            FileNotFoundError, PermissionError, TimeoutError…
+    ├── TypeError
+    ├── ValueError         UnicodeDecodeError…
+    ├── RuntimeError       RecursionError, NotImplementedError
+    ├── StopIteration
+    └── …
+</pre>
+
+<p>Una cláusula <code>except C</code> captura <code>C</code> y todas sus subclases, así que la jerarquía decide lo amplio que es un manejador. <code>except LookupError</code> captura tanto una clave que falta como un índice fuera de rango; <code>except Exception</code> captura cualquier error, pero deja pasar <kbd>Ctrl</kbd>+<kbd>C</kbd> y <code>sys.exit()</code>.</p>
+
+<aside class="pitfall"><p>Un <code>except:</code> a secas es lo mismo que <code>except BaseException:</code>: se traga <code>KeyboardInterrupt</code> y <code>SystemExit</code>, así que el programa no se puede detener. Y <code>except Exception: pass</code> esconde todos los bugs, incluida una errata en el nombre de una variable (<code>NameError</code>). Captura la excepción más concreta que sepas tratar, mantén el bloque <code>try</code> lo más corto posible y, si de verdad necesitas un «captura todo» en lo alto de un programa (para registrar y seguir, en un servidor), registra el traceback completo.</p></aside>
+
+<h2 id="try">Las cuatro cláusulas de <code>try</code></h2>
+
+<pre class="py" data-run title="El orden en que se ejecutan las cláusulas.">
+def attempt(text):
+    try:
+        print("  try: convirtiendo", repr(text))
+        value = int(text)
+    except ValueError as error:
+        print("  except:", error)
+        return None
+    else:
+        print("  else: sin excepción, value =", value)
+        return value
+    finally:
+        print("  finally: siempre, incluso después de return")
+
+for text in ["42", "cuarenta y dos"]:
+    print(f"attempt({text!r})")
+    print("  ->", attempt(text))
+</pre>
+
+<ul>
+  <li>Las cláusulas <code>except</code> se prueban en orden, y solo se ejecuta la primera que encaja. Pon las concretas antes que las generales.</li>
+  <li><code>else</code> solo se ejecuta si el bloque <code>try</code> terminó sin excepción. Es el sitio para el código que depende del éxito del <code>try</code> pero cuyos propios errores <em>no</em> quieres capturar.</li>
+  <li><code>finally</code> se ejecuta siempre: después del <code>try</code>, después de un <code>except</code>, después de un <code>return</code>, <code>break</code> o <code>continue</code>, y también cuando la excepción no se captura (en ese caso, sigue propagándose tras el <code>finally</code>).</li>
+  <li>El nombre ligado por <code>as error</code> se borra al final del bloque <code>except</code>, para evitar un ciclo de referencias entre la excepción, su traceback y el frame.</li>
+</ul>
+
+<aside class="note"><p>Un <code>return</code>, <code>break</code> o <code>continue</code> dentro de un <code>finally</code> descarta la excepción que se estaba propagando, y sustituye el valor de un <code>return</code> ya ejecutado en el <code>try</code>. Casi siempre esconde bugs, y desde Python 3.14 el compilador avisa con un <code>SyntaxWarning</code> (<abbr>PEP</abbr> 765).</p></aside>
+
+<p>El código Python suele seguir el estilo <strong>EAFP</strong> (<em>easier to ask forgiveness than permission</em>, es más fácil pedir perdón que permiso): intentar la operación y tratar la excepción, en lugar de comprobar antes (<strong>LBYL</strong>, <em>look before you leap</em>, mira antes de saltar). Con <code>if os.path.exists(path): open(path)</code> el fichero puede desaparecer entre la comprobación y la apertura; <code>try: open(path) except FileNotFoundError:</code> no tiene ese hueco. Cuando el fallo es frecuente, eso sí, una comprobación puede ser más clara y más rápida: <code>dict.get(clave, defecto)</code> es mejor que capturar un <code>KeyError</code> en cada iteración.</p>
+
+<h2 id="zero-cost">Excepciones de coste cero</h2>
+
+<p>¿Cuánto cuesta envolver código en un <code>try</code>? Desde Python 3.11, nada, mientras no se lance ninguna excepción:</p>
+
+<pre class="dis" title="Una sentencia try en bytecode." fn="parse">
+def parse(text):
+    try:
+        return int(text)
+    except ValueError:
+        return None
+</pre>
+
+<p>El <code>try</code> de la línea 2 es un <code>NOP</code>, una instrucción que no hace nada (solo existe para que la línea 2 tenga una instrucción, para el trazado y los depuradores). El camino normal, de <code>L1</code> a <code>L2</code>, es exactamente el mismo código que sin el <code>try</code>. El manejador vive aparte, después del <code>RETURN_VALUE</code>, y lo que los conecta es la <strong>tabla de excepciones</strong> del final: «si ocurre una excepción entre <code>L1</code> y <code>L2</code>, salta a <code>L3</code>».</p>
+
+<p>Cuando una instrucción falla, el intérprete busca el desplazamiento de esa instrucción en la tabla del objeto código actual. Si encuentra un rango que lo cubre, recorta la pila de valores a la profundidad anotada (<code>[0]</code>), apila la excepción y salta al manejador. Allí, <code>PUSH_EXC_INFO</code> la convierte en la excepción «que se está tratando» (la que devuelve <code>sys.exception()</code>), <code>CHECK_EXC_MATCH</code> evalúa el <code>isinstance</code> contra <code>ValueError</code> y, si no encaja, <code>RERAISE</code> la reenvía. Si ningún rango cubre la instrucción, el frame se descarta y la búsqueda sigue en el frame de quien llamó: eso es lo que significa «propagarse».</p>
+
+<aside class="hood"><p>Antes de 3.11, entrar en un <code>try</code> ejecutaba una instrucción <code>SETUP_FINALLY</code> que apilaba un bloque en una pila de bloques por frame, y salir ejecutaba <code>POP_BLOCK</code>. Ese coste era pequeño pero se pagaba en cada pasada, aunque nada fallara. La tabla de excepciones traslada todo el coste al momento en que se lanza una excepción, que a cambio se volvió algo más caro: construir el objeto excepción, su traceback, y la búsqueda. Las excepciones son para los casos excepcionales, no para el flujo de control corriente de un bucle intensivo.</p></aside>
+
+<h2 id="chaining">Encadenamiento: <code>raise … from</code></h2>
+
+<p>A menudo un código captura una excepción de bajo nivel y lanza otra que tiene sentido en su propio nivel. <code>raise Nueva(...) from original</code> guarda la original en el atributo <code>__cause__</code>, y el traceback muestra las dos:</p>
+
+<pre class="pycon" title="Traducir un KeyError a un error del dominio." data-fresh>
+>>> class ConfigError(Exception):
+...     pass
+...
+>>> def get_setting(config, key):
+...     try:
+...         return config[key]
+...     except KeyError as error:
+...         raise ConfigError(f"missing setting {key!r}") from error
+...
+>>> get_setting({"debug": True}, "port")
+</pre>
+
+<p>Si lanzas una excepción nueva dentro de un <code>except</code> <em>sin</em> <code>from</code>, Python la encadena igualmente, de forma implícita, en <code>__context__</code>, y el traceback dice «During handling of the above exception, another exception occurred», lo que sugiere un bug en el manejador. <code>from error</code> dice que es deliberado; <code>from None</code> oculta la original cuando no aporta nada. Desde 3.11, <code>error.add_note("...")</code> añade líneas de contexto a una excepción sin cambiar su tipo.</p>
+
+<aside class="note"><p>Una librería debería definir su propia excepción base (<code>class ConfigError(Exception)</code>, y subclases para cada caso) para que sus usuarios puedan capturar todos sus errores con una sola cláusula, sin capturar los de otros. La biblioteca estándar también lo hace: <code>json.JSONDecodeError</code> es subclase de <code>ValueError</code>, así que el código antiguo que capturaba <code>ValueError</code> sigue funcionando.</p></aside>
+
+<h2 id="groups">Grupos de excepciones y <code>except*</code></h2>
+
+<p>A veces fallan varias cosas a la vez: tareas concurrentes, o una validación que quiere informar de todos los problemas, no solo del primero. Un <code>ExceptionGroup</code> lleva varias excepciones, y <code>except*</code> trata cada tipo por separado: cada cláusula recibe un grupo con las excepciones de su tipo, y el resto sigue hacia la siguiente cláusula:</p>
+
+<pre class="pycon" title="Cada cláusula except* se lleva su parte del grupo." data-fresh>
+>>> try:
+...     raise ExceptionGroup("validation", [ValueError("age"), TypeError("name"), ValueError("email")])
+... except* ValueError as group:
+...     print("bad values:", group.exceptions)
+... except* TypeError as group:
+...     print("bad types:", group.exceptions)
+...
+</pre>
+
+<p>A diferencia de <code>except</code>, pueden ejecutarse varias cláusulas <code>except*</code> para el mismo <code>try</code>, y las excepciones que ninguna cláusula trata se vuelven a lanzar al final, como un grupo nuevo. <code>asyncio.TaskGroup</code> usa este mecanismo para informar de los fallos de varias tareas concurrentes.</p>
+
+<h2 id="with">La sentencia <code>with</code></h2>
+
+<p>Muchos recursos tienen que liberarse pase lo que pase: ficheros, cerrojos, conexiones de red, transacciones. <code>with</code> empaqueta el patrón <code>try/finally</code> en un objeto, el <strong>gestor de contexto</strong>, con dos métodos:</p>
+
+<pre class="py" title="Lo que hace with, simplificado.">
+manager = open(path)
+f = manager.__enter__()            # el valor ligado por "as"
+try:
+    data = f.read()                # el cuerpo
+except BaseException as error:
+    if not manager.__exit__(type(error), error, error.__traceback__):
+        raise                      # __exit__ devolvió falso: propagar
+else:
+    manager.__exit__(None, None, None)
+</pre>
+
+<p><code>__exit__</code> recibe la excepción, si la hubo, y su valor de retorno decide su destino: un valor verdadero la <em>suprime</em>, cualquier otro la deja seguir. El bytecode es exactamente eso:</p>
+
+<pre class="dis" title="Una sentencia with en bytecode." fn="read">
+def read(path):
+    with open(path) as f:
+        return f.read()
+</pre>
+
+<p><code>LOAD_SPECIAL</code> busca <code>__exit__</code> y <code>__enter__</code> en el <em>tipo</em> del objeto, como con todo método especial, y el método <code>__exit__</code> se queda en la pila para más tarde. En el camino normal, tras el cuerpo, se le llama con tres <code>None</code>. Si el cuerpo lanza, la tabla de excepciones envía la ejecución a <code>L3</code>, donde <code>WITH_EXCEPT_START</code> llama a <code>__exit__</code> con la excepción, y <code>TO_BOOL</code> más <code>POP_JUMP_IF_TRUE</code> deciden si tragársela o relanzarla.</p>
+
+<p>Escribir un gestor de contexto como clase es directo:</p>
+
+<pre class="py" data-run title="Un gestor de contexto en forma de clase que mide el tiempo.">
+import time
+
+class Stopwatch:
+    def __init__(self, label):
+        self.label = label
+
+    def __enter__(self):
+        self.start = time.perf_counter()
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        self.elapsed = time.perf_counter() - self.start
+        status = "falló" if exc_type else "ok"
+        print(f"{self.label}: {self.elapsed * 1000:.2f} ms ({status})")
+        return False          # nunca suprime excepciones
+
+with Stopwatch("cuadrados"):
+    total = sum(n * n for n in range(200_000))
+
+try:
+    with Stopwatch("división"):
+        1 / 0
+except ZeroDivisionError:
+    print("la excepción pasó por __exit__ y llegó hasta aquí")
+</pre>
+
+<h2 id="contextlib">El módulo <code>contextlib</code></h2>
+
+<p><code>@contextlib.contextmanager</code> convierte un generador en un gestor de contexto: el código antes del <code>yield</code> es <code>__enter__</code>, el valor entregado es el que liga <code>as</code>, y el código después del <code>yield</code> es <code>__exit__</code>. Si el cuerpo lanza una excepción, se lanza <em>en</em> el <code>yield</code> (con <code>gen.throw()</code>, como en el capítulo anterior), así que un <code>try/finally</code> alrededor del <code>yield</code> limpia en todos los casos:</p>
+
+<pre class="pycon" title="Un gestor de contexto escrito como generador." data-fresh>
+>>> from contextlib import contextmanager
+>>> @contextmanager
+... def tag(name):
+...     print(f"<{name}>")
+...     try:
+...         yield name
+...     finally:
+...         print(f"</{name}>")
+...
+>>> with tag("p") as t:
+...     print("inside", t)
+...
+</pre>
+
+<ul>
+  <li><code>contextlib.suppress(FileNotFoundError)</code> ignora las excepciones indicadas: un sustituto legible de <code>try/except: pass</code>.</li>
+  <li><code>contextlib.closing(obj)</code> llama a <code>obj.close()</code> al final, para objetos que tienen <code>close</code> pero no son gestores de contexto.</li>
+  <li><code>contextlib.ExitStack</code> gestiona un número de gestores de contexto que solo se conoce en ejecución (por ejemplo, abrir una lista de ficheros) y los libera en orden inverso, aunque una de las aperturas falle a medias.</li>
+  <li>Un solo <code>with</code> puede contener varios gestores, entre paréntesis y en varias líneas: <code>with (open(a) as src, open(b, "w") as dst):</code>. Se entra en ellos de izquierda a derecha y se sale en orden inverso.</li>
+</ul>

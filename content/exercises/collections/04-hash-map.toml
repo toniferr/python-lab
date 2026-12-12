@@ -1,0 +1,169 @@
+level = 3
+
+starter = '''
+_EMPTY = object()
+
+
+class HashMap:
+    """A hash table with open addressing and linear probing. No dicts allowed."""
+
+    def __init__(self, capacity=8):
+        self._keys = [_EMPTY] * capacity
+        self._values = [None] * capacity
+        self._size = 0
+
+    def _slot(self, key):
+        """Index of the slot that holds `key`, or of the empty slot where it would go."""
+        ...
+
+    def put(self, key, value):
+        ...
+
+    def get(self, key, default=None):
+        ...
+
+    def __contains__(self, key):
+        ...
+
+    def __len__(self):
+        return self._size
+'''
+
+solution = '''
+_EMPTY = object()
+
+
+class HashMap:
+    """A hash table with open addressing and linear probing. No dicts allowed."""
+
+    def __init__(self, capacity=8):
+        self._keys = [_EMPTY] * capacity
+        self._values = [None] * capacity
+        self._size = 0
+
+    def _slot(self, key):
+        """Index of the slot that holds `key`, or of the empty slot where it would go."""
+        n = len(self._keys)
+        i = hash(key) % n
+        while True:
+            k = self._keys[i]
+            if k is _EMPTY or k is key or k == key:
+                return i
+            i = (i + 1) % n
+
+    def _grow(self):
+        old = list(zip(self._keys, self._values))
+        self._keys = [_EMPTY] * (len(self._keys) * 2)
+        self._values = [None] * len(self._keys)
+        self._size = 0
+        for k, v in old:
+            if k is not _EMPTY:
+                self.put(k, v)
+
+    def put(self, key, value):
+        if (self._size + 1) * 3 > len(self._keys) * 2:   # keep the load factor below 2/3
+            self._grow()
+        i = self._slot(key)
+        if self._keys[i] is _EMPTY:
+            self._keys[i] = key
+            self._size += 1
+        self._values[i] = value
+
+    def get(self, key, default=None):
+        i = self._slot(key)
+        return default if self._keys[i] is _EMPTY else self._values[i]
+
+    def __contains__(self, key):
+        return self._keys[self._slot(key)] is not _EMPTY
+
+    def __len__(self):
+        return self._size
+'''
+
+tests = '''
+class Clash:
+    """Different values, identical hashes: every one collides."""
+    def __init__(self, name):
+        self.name = name
+    def __hash__(self):
+        return 42
+    def __eq__(self, other):
+        return isinstance(other, Clash) and self.name == other.name
+
+def no_dicts(m):
+    return not any(isinstance(v, dict) for v in vars(m).values())
+
+def test_put_and_get():
+    m = HashMap()
+    m.put("a", 1)
+    m.put("b", 2)
+    assert (m.get("a"), m.get("b"), m.get("z", "?")) == (1, 2, "?")
+    assert no_dicts(m)
+
+def test_overwrite_does_not_grow():
+    m = HashMap()
+    m.put("k", 1)
+    m.put("k", 2)
+    assert m.get("k") == 2
+    assert len(m) == 1
+
+def test_collisions_are_resolved():
+    m = HashMap()
+    for name in "abcde":
+        m.put(Clash(name), name.upper())
+    assert [m.get(Clash(n)) for n in "abcde"] == list("ABCDE")
+    assert Clash("z") not in m
+
+def test_grows_and_keeps_everything():
+    m = HashMap()
+    for i in range(1000):
+        m.put(i, i * i)
+    assert len(m) == 1000
+    assert all(m.get(i) == i * i for i in range(1000))
+    assert 999 in m and 1000 not in m
+
+def test_equal_keys_are_the_same_key():
+    m = HashMap()
+    m.put(1, "int")
+    m.put(1.0, "float")
+    assert len(m) == 1
+    assert m.get(1) == "float"
+'''
+
+[title]
+en = "Build a hash table"
+es = "Construye una tabla hash"
+
+[statement]
+en = '''
+<p>Implement <code>HashMap</code>, a hash table with <strong>open addressing</strong> and <strong>linear probing</strong>, without using <code>dict</code> or <code>set</code>. Keys and values live in two parallel lists; an empty slot holds the sentinel <code>_EMPTY</code>.</p>
+<ul>
+<li><code>_slot(key)</code>: start at <code>hash(key) % capacity</code> and move forward one slot at a time (wrapping around) until you find the key or an empty slot.</li>
+<li><code>put</code> inserts or overwrites; <code>get</code> and <code>in</code> look up.</li>
+<li>When the table gets too full, double its size and reinsert everything: a full table would make <code>_slot</code> loop forever.</li>
+</ul>
+<p>You do not need to support deletion (it is harder than it looks: see the explanation).</p>
+'''
+es = '''
+<p>Implementa <code>HashMap</code>, una tabla hash con <strong>direccionamiento abierto</strong> y <strong>sondeo lineal</strong>, sin usar <code>dict</code> ni <code>set</code>. Las claves y los valores viven en dos listas paralelas; una casilla vacía contiene el centinela <code>_EMPTY</code>.</p>
+<ul>
+<li><code>_slot(key)</code>: empieza en <code>hash(key) % capacidad</code> y avanza de una en una (dando la vuelta al final) hasta encontrar la clave o una casilla vacía.</li>
+<li><code>put</code> inserta o sobrescribe; <code>get</code> e <code>in</code> buscan.</li>
+<li>Cuando la tabla se llene demasiado, dobla su tamaño y vuelve a insertarlo todo: una tabla llena haría que <code>_slot</code> diera vueltas para siempre.</li>
+</ul>
+<p>No hace falta que permitas borrar (es más difícil de lo que parece: mira la explicación).</p>
+'''
+
+[hints]
+en = [
+  "Compare keys the way dicts do: first <code>k is key</code> (cheap, and it handles objects such as NaN), then <code>k == key</code>.",
+  "Grow when the load factor (elements / capacity) would pass about 2/3, as CPython does. To grow, keep the old pairs, replace the lists with bigger ones, reset <code>_size</code> and <code>put</code> each pair again: every key lands in a different slot when the capacity changes.",
+]
+es = [
+  "Compara las claves como hacen los dicts: primero <code>k is key</code> (barato, y resuelve objetos como NaN) y después <code>k == key</code>.",
+  "Crece cuando el factor de carga (elementos / capacidad) fuera a superar unos 2/3, como hace CPython. Para crecer, guarda los pares viejos, cambia las listas por otras más grandes, pon <code>_size</code> a cero y haz <code>put</code> de cada par otra vez: al cambiar la capacidad, cada clave cae en otra casilla.",
+]
+
+[explanation]
+en = '''<p>The last test is the contract in action: <code>1 == 1.0</code> and their hashes are equal, so they are the same key. Deletion is tricky with open addressing: if you empty a slot in the middle of a probe chain, later keys of that chain become unreachable. The standard fix is a <em>tombstone</em>, a third kind of marker meaning “deleted, keep probing”, which is exactly what CPython's dicts do (the <code>DKIX_DUMMY</code> index). Linear probing is simple and cache-friendly but forms clusters; CPython's perturbed probing spreads keys better when hashes share their low bits.</p>'''
+es = '''<p>El último test es el contrato en acción: <code>1 == 1.0</code> y sus hashes coinciden, así que son la misma clave. Borrar es delicado con direccionamiento abierto: si vacías una casilla en mitad de una cadena de sondeo, las claves posteriores de esa cadena se vuelven inalcanzables. La solución estándar es una <em>lápida</em>, un tercer tipo de marca que significa «borrado, sigue buscando», que es justo lo que hacen los dicts de CPython (el índice <code>DKIX_DUMMY</code>). El sondeo lineal es sencillo y amable con la caché del procesador, pero forma racimos; el sondeo perturbado de CPython reparte mejor las claves cuando los hashes comparten sus bits bajos.</p>'''

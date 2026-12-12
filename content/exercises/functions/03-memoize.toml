@@ -1,0 +1,94 @@
+level = 2
+
+starter = '''
+import functools
+
+
+def memoize(func):
+    ...
+'''
+
+solution = '''
+import functools
+
+
+def memoize(func):
+    cache = {}
+
+    @functools.wraps(func)
+    def wrapper(*args):
+        if args not in cache:
+            cache[args] = func(*args)
+        return cache[args]
+
+    wrapper.cache = cache
+    return wrapper
+'''
+
+tests = '''
+calls = []
+
+@memoize
+def square(n):
+    """Return n squared."""
+    calls.append(n)
+    return n * n
+
+@memoize
+def fib(n):
+    return n if n < 2 else fib(n - 1) + fib(n - 2)
+
+def test_returns_the_right_values():
+    assert [square(3), square(4)] == [9, 16]
+
+def test_computes_each_argument_once():
+    calls.clear()
+    square(7); square(7); square(8); square(7)
+    assert calls == [7, 8]
+
+def test_exposes_the_cache():
+    assert square.cache[(4,)] == 16
+
+def test_preserves_metadata():
+    assert square.__name__ == "square"
+    assert square.__doc__ == "Return n squared."
+
+def test_makes_recursion_fast():
+    assert fib(200) == 280571172992510140037611932413038677189525
+'''
+
+[title]
+en = "A memoizing decorator"
+es = "Un decorador que memoriza"
+
+[statement]
+en = '''
+<p>Write the decorator <code>memoize</code>: the decorated function remembers the result for each combination of (positional, hashable) arguments and, if it is called again with the same ones, returns the stored result without running.</p>
+<ul>
+<li>The cache must be available as the attribute <code>.cache</code> of the decorated function: a dict from the tuple of arguments to the result.</li>
+<li>The decorated function keeps the name and the docstring of the original.</li>
+</ul>
+<p>The last test computes <code>fib(200)</code> recursively: without memoisation it would take longer than the age of the universe.</p>
+'''
+es = '''
+<p>Escribe el decorador <code>memoize</code>: la función decorada recuerda el resultado de cada combinación de argumentos (posicionales y hashables) y, si se la vuelve a llamar con los mismos, devuelve el resultado guardado sin ejecutarse.</p>
+<ul>
+<li>La caché debe estar disponible como atributo <code>.cache</code> de la función decorada: un dict de la tupla de argumentos al resultado.</li>
+<li>La función decorada conserva el nombre y el docstring de la original.</li>
+</ul>
+<p>El último test calcula <code>fib(200)</code> recursivamente: sin memoización tardaría más que la edad del universo.</p>
+'''
+
+[hints]
+en = [
+  "Inside <code>memoize</code>, create the dict, define <code>wrapper(*args)</code> and return it: <code>args</code> is already a tuple, and tuples of hashable values are valid keys.",
+  "Functions are objects: you can add an attribute with <code>wrapper.cache = cache</code>. And <code>@functools.wraps(func)</code> takes care of the name and docstring.",
+]
+es = [
+  "Dentro de <code>memoize</code>, crea el dict, define <code>wrapper(*args)</code> y devuélvela: <code>args</code> ya es una tupla, y las tuplas de valores hashables son claves válidas.",
+  "Las funciones son objetos: puedes añadirles un atributo con <code>wrapper.cache = cache</code>. Y <code>@functools.wraps(func)</code> se ocupa del nombre y el docstring.",
+]
+
+[explanation]
+en = '''<p>The recursion in <code>fib</code> works because the name <code>fib</code> inside the body is a global looked up at call time, and by then it refers to the <em>wrapper</em>: every recursive call goes through the cache. That is the same mechanism <code>@functools.cache</code> uses (in C, also supporting keyword arguments). Two limits of this version: unhashable arguments raise <code>TypeError</code>, and the cache grows forever, which is what <code>lru_cache(maxsize=…)</code> solves.</p>'''
+es = '''<p>La recursión de <code>fib</code> funciona porque el nombre <code>fib</code> dentro del cuerpo es una global que se busca al llamar, y para entonces se refiere al <em>wrapper</em>: cada llamada recursiva pasa por la caché. Es el mismo mecanismo que usa <code>@functools.cache</code> (en C, y admitiendo también argumentos por nombre). Dos límites de esta versión: los argumentos no hashables lanzan <code>TypeError</code>, y la caché crece sin fin, que es lo que resuelve <code>lru_cache(maxsize=…)</code>.</p>'''

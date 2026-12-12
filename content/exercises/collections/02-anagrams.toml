@@ -1,0 +1,68 @@
+level = 2
+
+starter = '''
+from collections import defaultdict
+
+
+def group_anagrams(words):
+    ...
+'''
+
+solution = '''
+from collections import defaultdict
+
+
+def group_anagrams(words):
+    groups = defaultdict(list)
+    for word in words:
+        groups["".join(sorted(word.lower()))].append(word)
+    return sorted(sorted(group) for group in groups.values())
+'''
+
+tests = '''
+def test_basic_groups():
+    words = ["listen", "silent", "enlist", "google", "gooegl", "cat", "act", "tac", "dog"]
+    assert group_anagrams(words) == [
+        ["act", "cat", "tac"],
+        ["dog"],
+        ["enlist", "listen", "silent"],
+        ["gooegl", "google"],
+    ]
+
+def test_case_insensitive():
+    assert group_anagrams(["Dusty", "study"]) == [["Dusty", "study"]]
+
+def test_empty():
+    assert group_anagrams([]) == []
+
+def test_same_letters_different_counts_are_not_anagrams():
+    assert group_anagrams(["aab", "abb"]) == [["aab"], ["abb"]]
+'''
+
+[title]
+en = "Group the anagrams"
+es = "Agrupa los anagramas"
+
+[statement]
+en = '''
+<p>Write <code>group_anagrams(words)</code>, which groups words that are anagrams of each other (same letters, same number of times, ignoring upper and lower case). Return a list of groups, each sorted alphabetically, and the list of groups sorted too.</p>
+<p>The trick is to find a <em>key</em> that is the same for all the anagrams of a word and different for everything else.</p>
+'''
+es = '''
+<p>Escribe <code>group_anagrams(words)</code>, que agrupa las palabras que son anagramas entre sí (mismas letras, las mismas veces, sin distinguir mayúsculas de minúsculas). Devuelve una lista de grupos, cada uno ordenado alfabéticamente, y la lista de grupos también ordenada.</p>
+<p>El truco está en encontrar una <em>clave</em> que sea igual para todos los anagramas de una palabra y distinta para todo lo demás.</p>
+'''
+
+[hints]
+en = [
+  "Two words are anagrams exactly when their letters, sorted, are the same: <code>sorted(\"listen\") == sorted(\"silent\")</code>.",
+  "<code>sorted()</code> returns a list, which is not hashable. Turn it into a string with <code>\"\".join(...)</code> (or into a tuple) to use it as a dict key.",
+]
+es = [
+  "Dos palabras son anagramas justo cuando sus letras, ordenadas, coinciden: <code>sorted(\"listen\") == sorted(\"silent\")</code>.",
+  "<code>sorted()</code> devuelve una lista, que no es hashable. Conviértela en cadena con <code>\"\".join(...)</code> (o en tupla) para usarla como clave de un dict.",
+]
+
+[explanation]
+en = '''<p>Finding a <em>canonical form</em> to use as a key is one of the most useful patterns with dictionaries: normalised strings, sorted tuples, frozensets… Here the key costs O(k log k) per word of length k. An alternative key is the letter count as a hashable value, for example <code>frozenset(Counter(word).items())</code>, which avoids sorting but is slower in practice for short words.</p>'''
+es = '''<p>Encontrar una <em>forma canónica</em> para usarla como clave es uno de los patrones más útiles con diccionarios: cadenas normalizadas, tuplas ordenadas, frozensets… Aquí la clave cuesta O(k log k) por palabra de longitud k. Otra clave posible es el recuento de letras como valor hashable, por ejemplo <code>frozenset(Counter(palabra).items())</code>, que evita ordenar pero en la práctica es más lenta con palabras cortas.</p>'''

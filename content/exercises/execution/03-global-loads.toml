@@ -1,0 +1,74 @@
+level = 2
+
+starter = '''
+import dis
+
+
+def globals_read(func):
+    ...
+'''
+
+solution = '''
+import dis
+
+
+def globals_read(func):
+    return {
+        ins.argval
+        for ins in dis.get_instructions(func)
+        if ins.opname == "LOAD_GLOBAL"
+    }
+'''
+
+tests = '''
+offset = 10
+
+def sample(x):
+    return len(x) + offset
+
+def only_locals(a, b):
+    c = a * b
+    return c
+
+def test_example_from_the_statement():
+    assert globals_read(sample) == {"len", "offset"}
+
+def test_no_globals():
+    assert globals_read(only_locals) == set()
+
+def test_builtins_and_calls():
+    def f(items):
+        return sorted(set(items), key=abs)
+    assert globals_read(f) == {"sorted", "set", "abs"}
+
+def test_returns_a_set():
+    assert isinstance(globals_read(sample), set)
+'''
+
+[title]
+en = "Read the bytecode: which globals does a function use?"
+es = "Lee el bytecode: ¿qué globales usa una función?"
+
+[statement]
+en = '''
+<p>Write <code>globals_read(func)</code>, which returns the <strong>set</strong> of global (or builtin) names that the function <code>func</code> reads. Do it by inspecting its bytecode with <code>dis.get_instructions</code>, looking for the <code>LOAD_GLOBAL</code> instruction.</p>
+<p>For example, for <code class="py">def f(x): return len(x) + offset</code> the answer is <code class="py">{"len", "offset"}</code>: <code>x</code> is local and is loaded with a different instruction.</p>
+'''
+es = '''
+<p>Escribe <code>globals_read(func)</code>, que devuelve el <strong>conjunto</strong> de nombres globales (o builtins) que lee la función <code>func</code>. Hazlo inspeccionando su bytecode con <code>dis.get_instructions</code> y buscando la instrucción <code>LOAD_GLOBAL</code>.</p>
+<p>Por ejemplo, para <code class="py">def f(x): return len(x) + offset</code> la respuesta es <code class="py">{"len", "offset"}</code>: <code>x</code> es local y se carga con otra instrucción.</p>
+'''
+
+[hints]
+en = [
+  "Each item from <code>dis.get_instructions(func)</code> is an <code>Instruction</code> with fields such as <code>opname</code> and <code>argval</code>. Print them to see what you get.",
+  "For <code>LOAD_GLOBAL</code>, <code>argval</code> is already the name as a string.",
+]
+es = [
+  "Cada elemento de <code>dis.get_instructions(func)</code> es una <code>Instruction</code> con campos como <code>opname</code> y <code>argval</code>. Imprímelos para ver qué te llega.",
+  "En <code>LOAD_GLOBAL</code>, <code>argval</code> ya es el nombre como cadena.",
+]
+
+[explanation]
+en = '''<p>The answer comes from the compiler's decisions, not from running the function: the symbol table classified each name, and the compiler chose <code>LOAD_FAST</code> for locals, <code>LOAD_DEREF</code> for closure variables and <code>LOAD_GLOBAL</code> for the rest. Global names are looked up first in the module's dictionary and then in <code>builtins</code>, which is why <code>len</code> and your own globals use the same instruction. A refinement: functions nested inside <code>func</code> have their own code objects in <code>func.__code__.co_consts</code>, and this solution does not visit them.</p>'''
+es = '''<p>La respuesta sale de las decisiones del compilador, no de ejecutar la función: la tabla de símbolos clasificó cada nombre, y el compilador eligió <code>LOAD_FAST</code> para las locales, <code>LOAD_DEREF</code> para las variables de closure y <code>LOAD_GLOBAL</code> para el resto. Los nombres globales se buscan primero en el diccionario del módulo y después en <code>builtins</code>, y por eso <code>len</code> y tus propias globales usan la misma instrucción. Un refinamiento: las funciones anidadas dentro de <code>func</code> tienen sus propios objetos código en <code>func.__code__.co_consts</code>, y esta solución no los recorre.</p>'''
