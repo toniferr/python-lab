@@ -122,8 +122,14 @@ h1, h2, h3, h4 { font-family: var(--serif); line-height: 1.2; font-weight: 600; 
   z-index: 5;
 }
 
-.brand { display: flex; align-items: baseline; gap: 0.5rem; text-decoration: none; color: var(--ink); white-space: nowrap; }
-.brand-mark { font-family: var(--mono); color: var(--accent-2); font-weight: 700; font-size: 0.95rem; }
+.brand { display: flex; align-items: center; gap: 0.5rem; text-decoration: none; color: var(--ink); white-space: nowrap; }
+.brand-mark { display: flex; }
+.brand-mark .logo { width: 1.7rem; height: 1.7rem; }
+.logo-body { fill: none; stroke: var(--accent); stroke-linecap: round; stroke-linejoin: round; }
+.logo-scales { fill: none; stroke: var(--accent-2); stroke-linecap: round; }
+.logo-head { fill: var(--accent); }
+.logo-eye { fill: var(--paper); }
+.logo-tongue { fill: none; stroke: var(--accent-2); stroke-linecap: round; stroke-linejoin: round; }
 .brand-name { font-weight: 600; font-size: 1.1rem; letter-spacing: 0.01em; }
 
 .site-nav { display: flex; align-items: center; gap: 1.2rem; margin-left: auto; font-family: var(--sans); font-size: 0.93rem; }
@@ -609,7 +615,7 @@ body.page-home { min-height: 100svh; }
 .ts-text { position: relative; z-index: 1; text-align: center; padding: clamp(1.2rem, 5vh, 3.5rem) 1.2rem 0; max-width: 46rem; margin: 0 auto; pointer-events: none; }
 .ts-text .kicker { margin-bottom: 0.2rem; }
 .ts-title { font: 600 clamp(2.6rem, 8vw, 5rem)/1 var(--mono); letter-spacing: -0.03em; margin: 0.2rem 0 0.8rem; }
-.ts-title .prompt { color: var(--accent-2); font-weight: 400; }
+.ts-title .logo { width: 1.05em; height: 1.05em; vertical-align: -0.2em; margin-right: 0.12em; }
 .ts-title .dash { color: var(--accent); }
 .ts-lead { font-size: clamp(1rem, 2.3vw, 1.22rem); color: var(--ink-2); margin: 0 auto; max-width: 36rem; }
 .ts-bar {

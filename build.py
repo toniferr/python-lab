@@ -38,6 +38,18 @@ VENDOR = ROOT / "vendor" / "pyodide"
 OG_LOCALE = {"en": "en_GB", "es": "es_ES"}
 WARNINGS: list[str] = []
 
+# The site's mark: a coiled python, drawn for this site (not the Python Software Foundation's logo).
+# Colours come from CSS (.logo-*), so it follows the light and dark themes.
+LOGO_SVG = ('<svg class="logo" viewBox="0 0 64 64" aria-hidden="true" focusable="false">'
+            '<path class="logo-body" stroke-width="9" d="M44 15C34 8 16 10 17 22C18 32 46 29 46 42C46 53 30 56 21 53"/>'
+            '<path class="logo-body" stroke-width="5.5" d="M22 53.5C16 52 12 50 8 46"/>'
+            '<path class="logo-scales" stroke-width="2.4" stroke-dasharray="0.1 6" '
+            'd="M38 13C30 10 19 13 19.5 22C20 30 44 29 44 42C44 50 34 53 26 52.5"/>'
+            '<ellipse class="logo-head" cx="47" cy="15.5" rx="9" ry="7"/>'
+            '<circle class="logo-eye" cx="49.5" cy="13" r="1.9"/>'
+            '<path class="logo-tongue" stroke-width="1.7" d="M55.5 16H59.5L62 13.5M59.5 16L62 18.5"/>'
+            '</svg>')
+
 
 def warn(msg: str) -> None:
     if msg not in WARNINGS:
@@ -447,7 +459,7 @@ def render_header(site: dict, lang: str, here: str, current: str) -> str:
     home = rel_url(here, page_path(site, lang, "home"))
     return f"""<header class="site-header">
   <a class="skip" href="#main">{esc(ui["nav"]["skip"])}</a>
-  <a class="brand" href="{home}"><span class="brand-mark" aria-hidden="true">&gt;&gt;&gt;</span><span class="brand-name">{esc(ui["site_short"])}</span></a>
+  <a class="brand" href="{home}"><span class="brand-mark">{LOGO_SVG}</span><span class="brand-name">{esc(ui["site_short"])}</span></a>
   <nav class="site-nav" aria-label="{esc(ui["nav"]["main"])}">
     <div class="nav-links">
       {link("start", ui["nav"]["start"])}
@@ -742,6 +754,7 @@ def render_home(site: dict, lang: str, here: str) -> str:
     meta, body = read_fragment(CONTENT / lang / "home.html")
     body = transform(body, site, lang, here, f"{lang}/home.html")
     data = json.dumps(splash_data(site["splash"]), ensure_ascii=False).replace("</", "<\\/")
+    body = body.replace("<!--logo-->", LOGO_SVG)
     return body.replace("<!--splash-data-->", f'<script type="application/json" id="splash-data">{data}</script>')
 
 
